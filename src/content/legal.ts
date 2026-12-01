@@ -64,7 +64,7 @@ const privacyEn: Doc = {
     },
     {
       h: '9. Contact',
-      p: ['RizcoReach · Latifa Tower, Sheikh Zayed Road, Dubai, UAE · support@rizcoreach.ae'],
+      p: ['RizcoReach · Dubai, United Arab Emirates · support@rizcoreach.ae'],
     },
     {
       h: '10. Changes to this policy',
@@ -126,7 +126,7 @@ const privacyAr: Doc = {
     },
     {
       h: '9. التواصل',
-      p: ['RizcoReach · برج لطيفة، شارع الشيخ زايد، دبي، الإمارات · support@rizcoreach.ae'],
+      p: ['RizcoReach · دبي، الإمارات العربية المتحدة · support@rizcoreach.ae'],
     },
     {
       h: '10. التغييرات على هذه السياسة',
