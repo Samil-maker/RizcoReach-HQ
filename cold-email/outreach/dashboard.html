@@ -55,6 +55,12 @@ section { margin-top: 40px; }
 .btn.danger { color: var(--bad); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+/* portfolio pictures */
+.pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 14px; }
+.pic { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--surface-2); display: grid; min-width: 0; }
+.pic img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top center; display: block; background: #fff; }
+.pic .cap { padding: 8px 10px; display: grid; gap: 6px; font-size: .85rem; }
+.pics.over { outline: 1.5px dashed var(--paper); outline-offset: 6px; border-radius: var(--r-sm); }
 /* drop zone */
 .drop { margin-top: 28px; border: 1.5px dashed var(--line-2); border-radius: var(--r); padding: 34px 20px; text-align: center; cursor: pointer;
   background: var(--surface); transition: border-color .18s, background .18s; }
@@ -132,6 +138,7 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
       <button type="button" class="chip on" data-c="auto" role="radio" aria-checked="true" title="Lead Hunter's Meta ads export goes to Meta ads, everything else to Website">Auto</button>
       <button type="button" class="chip" data-c="website" role="radio" aria-checked="false">Website</button>
       <button type="button" class="chip" data-c="ads" role="radio" aria-checked="false">Meta ads</button>
+      <button type="button" class="chip" data-c="booking" role="radio" aria-checked="false" title="Elheen, the booking system: sent from the inbox you set to Elheen">Elheen</button>
     </div>
     <input type="file" id="file" accept=".csv,.xlsx,.xlsm,.tsv,.txt" hidden>
     <div id="dropResult" class="result" aria-live="polite"></div>
@@ -146,7 +153,7 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
 
   <section>
     <div class="sec-head"><h2>Campaigns</h2></div>
-    <div class="stats" id="campaigns" style="grid-template-columns:1fr 1fr;margin-top:0"></div>
+    <div class="stats" id="campaigns" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:0"></div>
   </section>
 
   <section>
@@ -155,19 +162,35 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
     <p class="small muted" id="forecast"></p>
     <form class="card grid" id="addInbox" hidden>
       <h3>Add a sending inbox</h3>
-      <ol class="steps small">
-        <li>Make a new Gmail account, then <a id="tsvLink" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">turn on 2-Step Verification</a> for it (Google texts your phone a code).</li>
-        <li><a id="apLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create an App Password</a> while signed in as that account (name it RizcoReach).</li>
-        <li>Paste it below. Nothing is saved unless Gmail accepts it.</li>
-      </ol>
-      <label>New email address<input type="email" id="aiEmail" required autocomplete="off" placeholder="samil.rizcoreach@gmail.com"></label>
-      <label>App Password (16 letters)<input type="password" id="aiPass" required autocomplete="off"></label>
+      <div id="gSetup" hidden>
+        <p class="small"><b>One time setup (about 10 minutes):</b> your own free Google Cloud app, so inboxes connect with one click and no App Password.</p>
+        <ol class="steps small">
+          <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> signed in as your main Gmail, make a project called RizcoReach Mail.</li>
+          <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, press Get started: app name RizcoReach Mail, your email, Audience <b>External</b>, then Create.</li>
+          <li>In <a href="https://console.cloud.google.com/auth/scopes" target="_blank" rel="noopener">Data access</a> press Add or remove scopes, paste <code>https://mail.google.com/</code> under Manually add scopes, Add to table, Update, Save.</li>
+          <li>In <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> press <b>Publish app</b> (In production). Skip this and Google signs inboxes out every 7 days.</li>
+          <li>In <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> press Create client, type <b>Desktop app</b>, name RizcoReach, Create. Copy the client id and secret below.</li>
+        </ol>
+        <label>Client id<input type="text" id="gcId" autocomplete="off" placeholder="1234-abc.apps.googleusercontent.com"></label>
+        <label>Client secret<input type="password" id="gcSecret" autocomplete="off"></label>
+        <div class="btns"><button class="btn" type="button" id="gcSave">Save</button></div>
+      </div>
       <label>It sends
         <select id="aiCampaign" style="padding:10px 12px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2)">
-          <option value="website">Website emails</option><option value="ads">Meta ads emails</option><option value="both">Both</option>
+          <option value="website">Website emails</option><option value="ads">Meta ads emails</option><option value="both">Website and Meta ads</option><option value="booking">Elheen emails (booking system)</option>
         </select></label>
-      <label class="check"><input type="checkbox" id="aiNew" checked> It's a brand new account (it warms up for 14 days first)</label>
-      <div class="btns"><button class="btn primary" type="submit" id="aiGo">Check and add</button><button class="btn ghost" type="button" id="aiCancel">Cancel</button></div>
+      <label class="check"><input type="checkbox" id="aiNew" checked> It's a brand new account (starts with 5 emails a day and rises by itself, warming up every day)</label>
+      <div class="btns"><button class="btn primary" type="button" id="gConnect">Connect with Google</button><button class="btn ghost" type="button" id="aiCancel">Cancel</button></div>
+      <p class="small muted">Make the new Gmail, then press Connect with Google, pick it and press Allow. Google says "Google hasn't verified this app": that's your own app, press Advanced, then Go to RizcoReach Mail. Nothing is saved unless Gmail lets it sign in.</p>
+      <details class="small"><summary>Or use an App Password</summary>
+        <ol class="steps small">
+          <li><a id="tsvLink" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noopener">Turn on 2-Step Verification</a> for the account.</li>
+          <li><a id="apLink" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">Create an App Password</a> while signed in as it (name it RizcoReach).</li>
+        </ol>
+        <label>Email address<input type="email" id="aiEmail" autocomplete="off" placeholder="samil.rizcoreach@gmail.com"></label>
+        <label>App Password (16 letters)<input type="password" id="aiPass" autocomplete="off"></label>
+        <div class="btns"><button class="btn" type="submit" id="aiGo">Check and add</button></div>
+      </details>
       <p class="small" id="aiMsg" aria-live="polite"></p>
     </form>
   </section>
@@ -178,6 +201,18 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
     <div class="chips" id="chips" style="margin-bottom:12px"></div>
     <div class="card tablewrap"><table><thead><tr><th>Business</th><th>Status</th><th>Note</th><th></th></tr></thead><tbody id="leads"></tbody></table></div>
     <div style="margin-top:12px"><button class="btn ghost" id="more" hidden>Show more</button></div>
+  </section>
+
+  <section id="portfolio">
+    <div class="sec-head"><h2>Your work, inside the email</h2><span class="spacer"></span>
+      <button class="btn" id="picBtn">Add pictures</button><input type="file" id="picFile" accept="image/*,.heic,.heif" multiple hidden></div>
+    <div class="card" id="picCard">
+      <p style="margin:0">People don't like clicking links from someone they don't know, Google Drive links included. Add screenshots of
+        3 or 4 websites you've built and they go right inside your replies to anyone who wants to see your work, so they see
+        it without clicking anything. Name each file the way you want it captioned, for example <em>Restaurant website.png</em>.</p>
+      <p class="small muted" style="margin:8px 0 0">The first 4 go in each reply. Big screenshots are made email sized for you. Drop pictures here or press Add pictures.</p>
+      <div class="pics" id="pics"></div>
+    </div>
   </section>
 
   <section>
@@ -194,8 +229,8 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
       <form class="grid" id="settings" style="max-width:none">
         <div class="two">
           <label>WhatsApp number in every email<input type="tel" id="sWa"></label>
-          <label>Portfolio link (sent in follow up 1 and replies)<input type="url" id="sLink"></label>
-          <label>Emails a day per inbox (follow ups included)<input type="number" id="sLimit" min="1" max="100"></label>
+          <label>Portfolio link (only in replies while you have no portfolio pictures)<input type="url" id="sLink"></label>
+          <label>Emails a day per inbox, follow ups included (up to 500, Gmail's own limit)<input type="number" id="sLimit" min="1" max="500"></label>
           <label>Website price in AED (in website emails)<input type="number" id="sPrice" min="100" step="50"></label>
           <label>SEO and management plan, AED a month (only in your reply drafts)<input type="number" id="sCare" min="50" step="10"></label>
         </div>
@@ -280,16 +315,20 @@ async function loadOverview() {
       el("div", { class: "small muted" }, noInbox ? "Add an inbox below and choose " + c.name + " (or Both)." : "Sent from " + c.inboxes.join(", ")),
       el("div", { class: "btns" },
         el("button", { class: "btn", onclick: () => showPreview(c.key, c.name) }, "Read the " + c.name + " emails"),
-        !c.approved && c.key === "ads" ? el("button", { class: "btn primary", onclick: () => approveCampaign(c) }, "Approve Meta ads emails") : null));
+        !c.approved && c.key !== "website" ? el("button", { class: "btn primary", onclick: () => approveCampaign(c) }, "Approve " + c.name + " emails") : null));
   }));
   $("inboxes").replaceChildren(...o.inboxes.map((i) => el("tr", {},
     el("td", {}, i.email),
-    el("td", { class: "note" }, i.sends),
+    el("td", {}, sendsPicker(i)),
     el("td", {}, i.sent + " / " + i.cap),
-    el("td", { class: "note" }, i.status),
+    el("td", { class: "note" }, i.paused ? el("span", {}, el("b", {}, "Paused: "), i.paused + " ",
+      el("button", { class: "btn", onclick: () => resumeInbox(i) }, "Resume")) : i.status),
     el("td", { class: "note" }, i.warm_sent ? i.warm_sent + " sent, " + i.warm_spam + " of " + i.warm_checked + " landed in Spam" : (o.inboxes.length < 2 ? "starts with 2 inboxes" : "none yet")))));
   const reach = Object.entries(o.forecast.reach).map(([n, when]) => n + " a day: " + when).join(" · ");
-  $("forecast").textContent = "Together up to " + o.forecast.today + " a day now. " + reach + ". Lifetime: " + s.emailed + " emailed, " + s.replied + " replied, " + s.interested + " interested, " + s.clients + " clients.";
+  const fu = o.followups;
+  $("forecast").textContent = "Together up to " + o.forecast.today + " a day now. " + reach + ". Following up with " + fu.active + " businesses (follow ups go out first). "
+    + (fu.busy ? "Follow ups fill " + fu.due_next + " of the next day's " + fu.full + " emails, so only a few new businesses fit in. Add an inbox to keep reaching new ones. " : "")
+    + "Lifetime: " + s.emailed + " emailed, " + s.replied + " replied, " + s.interested + " interested, " + s.clients + " clients.";
 
   $("startBtn").disabled = !o.can_start;
   $("startBtn").title = o.can_start ? "" : o.next;
@@ -380,6 +419,21 @@ $("repliesBtn").onclick = async () => {
   } finally { btn.disabled = false; btn.textContent = "Check replies now"; refresh(); }
 };
 $("reportBtn").onclick = async () => { const r = await api("/api/report"); openModal("Today's report", el("pre", { class: "text" }, r.text)); };
+const SENDS = [["website", "Website"], ["ads", "Meta ads"], ["website,ads", "Website and Meta ads"], ["booking", "Elheen"],
+  ["website,booking", "Website and Elheen"], ["website,ads,booking", "All three"]];
+async function resumeInbox(i) {
+  const r = await post("/api/inbox-resume", { key: i.key });
+  toast(r.message || "Done");
+  refresh();
+}
+
+function sendsPicker(i) {
+  const known = SENDS.some(([v]) => v === i.campaigns);
+  return el("select", { "aria-label": "What " + i.email + " sends", style: "padding:6px 8px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2)",
+    onchange: async (ev) => { toast((await post("/api/inbox-campaign", { email: i.email, campaign: ev.target.value })).message); refresh(); } },
+    ...(known ? [] : [el("option", { value: i.campaigns, selected: true }, i.sends)]),
+    ...SENDS.map(([v, label]) => el("option", { value: v, selected: v === i.campaigns }, label)));
+}
 async function approveCampaign(c) {
   if (!confirm("Approve the Meta ads emails? Read them first with 'Read the Meta ads emails'. They start going out on the next sending day.")) return;
   toast((await post("/api/approve-campaign", { campaign: c.key })).message); refresh();
@@ -394,15 +448,32 @@ $("previewBtn").onclick = () => showPreview("", "");
 $("settings").onsubmit = async (ev) => { ev.preventDefault(); const r = await post("/api/settings", { whatsapp: $("sWa").value, examples_link: $("sLink").value, daily_limit: $("sLimit").value, website_price: $("sPrice").value, care_price: $("sCare").value }); toast(r.message); refresh(); };
 
 /* add inbox */
-$("addInboxBtn").onclick = () => { $("addInbox").hidden = false; $("aiEmail").focus(); };
+$("addInboxBtn").onclick = () => { $("addInbox").hidden = false; $("gSetup").hidden = !!(state.overview && state.overview.google_ready); };
 $("aiCancel").onclick = () => { $("addInbox").hidden = true; $("aiMsg").textContent = ""; };
 $("aiEmail").oninput = () => {
   const who = encodeURIComponent($("aiEmail").value.trim());
   $("apLink").href = "https://myaccount.google.com/apppasswords?authuser=" + who;
   $("tsvLink").href = "https://myaccount.google.com/signinoptions/twosv?authuser=" + who;
 };
+$("gcSave").onclick = async () => {
+  const r = await post("/api/google-setup", { client_id: $("gcId").value, client_secret: $("gcSecret").value });
+  $("aiMsg").textContent = r.message;
+  if (r.ok) { $("gSetup").hidden = true; $("gcSecret").value = ""; refresh(); }
+};
+$("gConnect").onclick = async () => {
+  const r = await post("/api/google-start", { campaign: $("aiCampaign").value, brand_new: $("aiNew").checked });
+  if (!r.ok) { $("aiMsg").textContent = r.message; if (r.setup) $("gSetup").hidden = false; return; }
+  window.open(r.url, "_blank", "noopener");
+  $("aiMsg").textContent = "Finish in the Google tab: pick the account and press Allow. This page updates by itself.";
+  for (let i = 0; i < 200; i++) {
+    await new Promise((res) => setTimeout(res, 3000));
+    const s = await api("/api/google-result?state=" + encodeURIComponent(r.state)).catch(() => ({}));
+    if (s.done) { $("aiMsg").textContent = s.message; if (s.ok) refresh(); return; }
+  }
+};
 $("addInbox").onsubmit = async (ev) => {
   ev.preventDefault();
+  if (!$("aiEmail").value || !$("aiPass").value) { $("aiMsg").textContent = "Fill in the email address and its App Password."; return; }
   $("aiGo").disabled = true; $("aiMsg").textContent = "Checking with Gmail, this takes a few seconds...";
   try {
     const r = await post("/api/add-inbox", { email: $("aiEmail").value, password: $("aiPass").value, brand_new: $("aiNew").checked, campaign: $("aiCampaign").value });
@@ -425,7 +496,46 @@ drop.onkeydown = (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preven
 $("file").onchange = () => { if ($("file").files[0]) upload($("file").files[0]); $("file").value = ""; };
 ["dragenter", "dragover"].forEach((t) => window.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => window.addEventListener(t, (ev) => { ev.preventDefault(); if (t === "drop" || ev.target === document.documentElement) drop.classList.remove("over"); }));
-window.addEventListener("drop", (ev) => { const f = ev.dataTransfer && ev.dataTransfer.files[0]; if (f) upload(f); });
+const isPicture = (f) => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name);
+window.addEventListener("drop", (ev) => {
+  const files = [...((ev.dataTransfer && ev.dataTransfer.files) || [])];
+  if (!files.length) return;
+  if (files.every(isPicture)) { drop.classList.remove("over"); $("portfolio").scrollIntoView({ behavior: "smooth" }); return addPictures(files); }
+  upload(files[0]);
+});
+
+/* ---------------- portfolio pictures */
+async function loadPictures() {
+  const list = await api("/api/portfolio");
+  const box = $("pics");
+  if (!list.length) { box.replaceChildren(el("div", { class: "empty" }, "No pictures yet, so replies use your portfolio link for now.")); return; }
+  box.replaceChildren(...list.map((p) => el("figure", { class: "pic", style: "margin:0" },
+    el("img", { src: p.preview, alt: p.label || "Portfolio picture" }),
+    el("figcaption", { class: "cap" },
+      el("span", {}, p.label || el("span", { class: "muted" }, "No caption (rename the file to add one)")),
+      el("span", { class: "small muted" }, (p.in_email ? "Goes in replies" : "Spare (only the first 4 go in)") + " · " + p.kb + " KB"),
+      el("button", { class: "btn ghost danger", onclick: async () => { toast((await post("/api/portfolio-remove", { name: p.name })).message); loadPictures(); } }, "Remove")))));
+}
+async function addPictures(files) {
+  for (const f of files) {
+    toast("Adding " + f.name + "...");
+    try {
+      const r = await api("/api/portfolio", { method: "POST", headers: { "X-Filename": encodeURIComponent(f.name) }, body: f });
+      toast(r.message);
+    } catch (e) { toast("Couldn't add " + f.name + ": " + e.message); }
+  }
+  loadPictures();
+}
+$("picBtn").onclick = () => $("picFile").click();
+$("picFile").onchange = () => { const files = [...$("picFile").files]; $("picFile").value = ""; if (files.length) addPictures(files); };
+const picCard = $("picCard");
+["dragenter", "dragover"].forEach((t) => picCard.addEventListener(t, (ev) => { ev.preventDefault(); ev.stopPropagation(); $("pics").classList.add("over"); }));
+picCard.addEventListener("dragleave", () => $("pics").classList.remove("over"));
+picCard.addEventListener("drop", (ev) => {
+  ev.preventDefault(); ev.stopPropagation(); $("pics").classList.remove("over"); drop.classList.remove("over");
+  const files = [...((ev.dataTransfer && ev.dataTransfer.files) || [])].filter(isPicture);
+  if (files.length) addPictures(files); else toast("Drop pictures here (JPG, PNG, WebP or HEIC). Lead files go in the box at the top.");
+});
 
 async function upload(file) {
   const out = $("dropResult");
@@ -438,10 +548,13 @@ async function upload(file) {
     if (!j.result.length) { out.replaceChildren(el("p", {}, "That file couldn't be read. It needs a column with business names and one with email addresses. " + j.lines.join(" "))); return; }
     out.replaceChildren(...j.result.map((x) => el("div", { class: "card", style: "margin-top:8px" },
       el("h3", {}, x.imported + " new " + x.campaign + " leads from " + x.file),
-      el("p", { class: "small" }, x.campaign === "Meta ads"
+      el("p", { class: "small" }, x.campaign === "Elheen"
+        ? "To email " + x.K + " · Skipped " + x.skip
+        : x.campaign === "Meta ads"
         ? "No Meta ads running " + x.N + " · Not checked " + x.G + " · Skipped (already running ads) " + x.skip
         : "New business " + x.A + " · No website " + x.B + " · Outdated website " + x.C + " · Skipped (good website) " + x.skip),
-      x.reasons.length ? el("p", { class: "small muted" }, "Not imported: " + x.reasons.map(([why, n]) => why + " (" + n + ")").join(", ")) : null,
+      x.fixed ? el("p", { class: "small" }, "Fixed " + x.fixed + " email typo" + (x.fixed === 1 ? "" : "s") + ", for example " + x.fixes.join(", ")) : null,
+      x.reasons.length ? el("p", { class: "small muted" }, "Left out so they can't bounce: " + x.reasons.map(([why, n]) => why + " (" + n + ")").join(", ")) : null,
       el("p", { class: "small muted" }, x.imported ? "They go out from the next sending day, a few at a time." : ""),
       x.imported ? el("button", { class: "btn", onclick: () => $("previewBtn").click() }, "See the emails it wrote") : null)));
   } catch (e) { out.replaceChildren(el("p", {}, "Upload failed: " + e.message)); }
@@ -460,7 +573,7 @@ async function refresh() {
   try { await Promise.all([loadOverview(), loadWaiting(), loadActivity()]); }
   catch (e) { toast("Can't reach the dashboard service. Is the Mac awake? " + e.message); }
 }
-refresh(); loadLeads();
+refresh(); loadLeads(); loadPictures();
 setInterval(refresh, 30000);
 setInterval(() => { if (!state.q && state.offset <= 100) loadLeads(); }, 60000);
 </script>

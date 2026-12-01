@@ -1,14 +1,15 @@
 """Daily limits, sending hours, and who is due today.
 
-Each inbox sends up to its daily limit (50 by default, DAILY_LIMIT in .env or the dashboard), follow ups
-included. A brand new inbox (added as brand new) sends no cold email in its first 14 days: it only warms
-up (see warmup.py). Each lead goes out from an inbox that sends its campaign (website or Meta ads), and
+Each inbox sends up to its daily limit (500 by default, Gmail's own limit; DAILY_LIMIT in .env or the dashboard), follow ups
+included. A brand new inbox (added as brand new) starts small on its first day and rises by itself (RAMP), while it
+warms up every day (see warmup.py); a new free Gmail stays at 40 a day after that (NEW_GMAIL_CAP). Each lead goes out from an inbox that sends its campaign (website or Meta ads), and
 only once that campaign's emails are approved.
-Emails go out Monday to Friday, spread from 9:00 to 21:45 Dubai time.
+Emails go out every day (SEND_WEEKENDS=no in .env for Monday to Friday only), spread from 8:00 to 22:45 Dubai time.
 """
 from __future__ import annotations
 
 import bisect
+import os
 import random
 from datetime import date, datetime, timedelta
 from typing import Dict, List, Optional, Tuple
@@ -16,18 +17,27 @@ from typing import Dict, List, Optional, Tuple
 from . import clock, config, db, suppression
 from .config import Inbox, Settings
 
-WINDOWS = [((9, 0), (22, 0))]   # Dubai time, Monday to Friday
-LAST_PLANNED = (21, 45)         # the day's emails are planned to be out by then
+START = (8, 0)                  # Dubai time: the first emails of the day
+WINDOWS = [(START, (23, 0))]    # sending hours, every day unless SEND_WEEKENDS=no
+LAST_PLANNED = (22, 45)         # the day's emails are planned to be out by then
 # How the day's emails are spread: most during the working day (busiest 10 to 12 and 1 to 3, when owners read
-# email), fewer in the evening. About three quarters are out by 18:00.
-HOUR_WEIGHTS = {9: 1.0, 10: 1.5, 11: 1.5, 12: 1.0, 13: 1.5, 14: 1.5, 15: 1.1, 16: 1.1, 17: 1.0,
-                18: 0.7, 19: 0.6, 20: 0.6, 21: 0.5}
+# email), fewer early in the morning and late in the evening.
+HOUR_WEIGHTS = {8: 0.8, 9: 1.0, 10: 1.5, 11: 1.5, 12: 1.0, 13: 1.5, 14: 1.5, 15: 1.1, 16: 1.1, 17: 1.0,
+                18: 0.8, 19: 0.7, 20: 0.7, 21: 0.6, 22: 0.5}
 FAST_GAP_SECONDS = 60                                 # "Send the rest now": about one email a minute
-MIN_GAP_SECONDS = 180                                 # never two emails from one inbox within 3 minutes
-GAP_SECONDS = (180, 540)                              # catching up after the Mac slept: 3 to 9 minutes apart
-GLOBAL_GAP_SECONDS = (60, 120)                        # and never two emails within a minute of each other
-FOLLOW_UP_DAYS = {1: 3, 2: 7}
-WARMUP_DAYS = 14                                      # a brand new inbox only warms up for its first 14 days
+MIN_GAP_SECONDS = 60                                  # never two emails from one inbox within a minute
+GAP_SECONDS = (60, 180)                               # catching up after the Mac slept: 1 to 3 minutes apart
+GLOBAL_GAP_SECONDS = (45, 90)                         # and never two emails within 45 seconds of each other
+# The follow ups, as days after the first email: close together at first, then about monthly for three months.
+# Every one replies in the same thread. Any reply, bounce or opt out stops the rest.
+FOLLOW_UP_DAYS = {1: 3, 2: 7, 3: 14, 4: 30, 5: 60, 6: 90}
+LAST_STEP = max(FOLLOW_UP_DAYS)
+NOT_NOW_CHECK_IN_DAYS = 60   # someone who said "not now" is back on your Reply to these list after this many days
+WARMUP_DAYS = 14                                      # a brand new inbox warms up the most in its first 14 days
+# A brand new inbox's cold emails a day, by days since it was added: 5 in its first week, 12 in its second, 25 in its
+# third, then its daily limit (at most NEW_GMAIL_CAP for a free Gmail address).
+RAMP = ((7, 5), (14, 12), (21, 25))
+NEW_GMAIL_CAP = 40
 
 
 def ramp_start(con, inbox_key: str) -> Optional[date]:
@@ -61,39 +71,58 @@ def warmup_start(con, inbox_key: str) -> Optional[date]:
 
 
 def warmup_ends(con, inbox_key: str) -> Optional[date]:
-    """The first day a brand new inbox may send cold email, or None if it is not warming up."""
+    """The day a brand new inbox's busiest warm up ends, or None if it was not added as brand new."""
     start = warmup_start(con, inbox_key)
-    if not start or ramp_start(con, inbox_key):
+    return start + timedelta(days=WARMUP_DAYS) if start else None
+
+
+def ramp_cap(con, inbox: Inbox, day: date) -> Optional[int]:
+    """A brand new inbox's cold emails a day on this day, or None when no ramp applies (it was not added as new)."""
+    start = warmup_start(con, inbox.key)
+    if not start:
         return None
-    return start + timedelta(days=WARMUP_DAYS)
+    days = max(0, (day - start).days)
+    for upto, n in RAMP:
+        if days < upto:
+            return n
+    return NEW_GMAIL_CAP if inbox.is_free else None
+
+
+def ramp_text() -> str:
+    (w1, a), (w2, b), (w3, c) = RAMP
+    return ("It starts with %d cold emails a day and rises by itself: %d a day from day %d, %d from day %d, then up to %d a "
+            "day from day %d (a free Gmail stays at most %d). It also warms up every day with your other inboxes."
+            % (a, b, w1 + 1, c, w2 + 1, NEW_GMAIL_CAP, w3 + 1, NEW_GMAIL_CAP))
+
+
+def cap_for(con, inbox: Inbox, day: date) -> int:
+    ramp = ramp_cap(con, inbox, day)
+    return inbox.daily_limit if ramp is None else min(inbox.daily_limit, ramp)
 
 
 def limits(con, inbox: Inbox, day: date) -> Dict:
-    ends = warmup_ends(con, inbox.key)
     sent = sent_on(con, inbox.key, day)
-    if ends and day < ends:
-        days_in = (day - warmup_start(con, inbox.key)).days + 1
-        return {"week": 0, "cap": 0, "sent": sent, "remaining": 0, "warming": True,
-                "why": "warming up, day %d of %d: no cold emails until %s" % (days_in, WARMUP_DAYS, clock.nice(clock.next_weekday(ends)))}
-    cap = inbox.daily_limit
+    cap = cap_for(con, inbox, day)
+    start = warmup_start(con, inbox.key)
+    days_in = (day - start).days + 1 if start else 0
+    ramping = bool(start) and days_in <= RAMP[-1][0]
+    why = "new inbox, day %d: %d a day, rising by itself" % (days_in, cap) if ramping else "%d a day" % cap
     return {"week": week_number(con, inbox.key, day), "cap": cap, "sent": sent, "remaining": max(0, cap - sent),
-            "why": "%d a day" % cap, "warming": False}
+            "why": why, "warming": ramping}
 
 
 def cap_on(con, inbox: Inbox, day: date) -> int:
-    """What this inbox may send on a future day (nothing while a brand new inbox warms up)."""
+    """What this inbox may send on a future day (a brand new inbox follows its ramp)."""
     if not is_send_day(day):
         return 0
-    ends = warmup_ends(con, inbox.key)
-    if ends and day < clock.next_weekday(ends):
-        return 0
-    return inbox.daily_limit
+    return cap_for(con, inbox, day)
 
 
 def forecast(con, inboxes: List[Inbox], targets=(50, 100)) -> Dict:
     """Emails a day possible on the next sending day and when each target is reached with these inboxes."""
-    today = clock.next_weekday(clock.today())
-    full = sum(i.daily_limit for i in inboxes)
+    today = next_send_day(clock.today())
+    # Once every new inbox has finished its ramp (a free Gmail added as new stays at NEW_GMAIL_CAP).
+    full = sum(cap_for(con, i, today + timedelta(days=365)) for i in inboxes)
     out: Dict = {"today": sum(cap_on(con, i, today) for i in inboxes), "reach": {}, "full": full}
     per = max([i.daily_limit for i in inboxes] or [config.DEFAULT_DAILY_LIMIT])
     for target in targets:
@@ -115,8 +144,9 @@ def spread_times(n: int, start: datetime, end: datetime, rng=random) -> List[dat
     if n <= 0:
         return []
     minutes = int((end - start).total_seconds() // 60)
-    if minutes <= n * 3:
-        return [start + timedelta(minutes=3 * i) for i in range(n)]
+    if minutes <= n * 2:  # a full day: evenly spaced, at least MIN_GAP_SECONDS apart
+        step = max(MIN_GAP_SECONDS, minutes * 60 / n)
+        return [start + timedelta(seconds=step * i) for i in range(n)]
     weights, total = [], 0.0
     for m in range(minutes):
         total += HOUR_WEIGHTS.get((start + timedelta(minutes=m)).hour, 0.5)
@@ -129,8 +159,25 @@ def spread_times(n: int, start: datetime, end: datetime, rng=random) -> List[dat
     return times
 
 
+def send_weekends() -> bool:
+    return config._yes(os.environ.get("SEND_WEEKENDS"), True)
+
+
 def is_send_day(day: date) -> bool:
-    return day.weekday() < 5
+    return day.weekday() < 5 or send_weekends()
+
+
+def next_send_day(day: date) -> date:
+    """The same day if emails go out on it, else the next day they do."""
+    while not is_send_day(day):
+        day += timedelta(days=1)
+    return day
+
+
+def hours_text() -> str:
+    """8:00 to 23:00 every day"""
+    days = "every day" if send_weekends() else "Monday to Friday"
+    return "%d:%02d to %d:%02d %s" % (WINDOWS[0][0] + WINDOWS[0][1] + (days,))
 
 
 def windows(day: date) -> List[Tuple[datetime, datetime]]:
@@ -158,7 +205,7 @@ def next_window_start(now: datetime) -> Optional[datetime]:
 
 def due_follow_ups(con, inbox_key: str, day: date) -> List:
     return con.execute(
-        "SELECT * FROM leads WHERE status='active' AND inbox=? AND next_step IN (1, 2) AND next_due<=? "
+        "SELECT * FROM leads WHERE status='active' AND inbox=? AND next_step>=1 AND next_due<=? "
         "ORDER BY next_due, first_sent_at",
         (inbox_key, day.isoformat()),
     ).fetchall()
@@ -168,7 +215,7 @@ def new_leads(con, limit: int) -> List:
     if limit <= 0:
         return []
     return con.execute(
-        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G') AND COALESCE(mx_status, '')!='none' "
+        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G', 'K') AND COALESCE(mx_status, '')!='none' "
         "ORDER BY CASE segment WHEN 'A' THEN 0 WHEN 'N' THEN 1 WHEN 'B' THEN 2 WHEN 'G' THEN 3 ELSE 4 END, imported_at, id LIMIT ?",
         (limit,),
     ).fetchall()
@@ -231,21 +278,27 @@ def set_fast(con) -> None:
 def lead_campaign(lead) -> str:
     keys = lead.keys() if hasattr(lead, "keys") else []
     value = lead["campaign"] if "campaign" in keys else None
-    return value or ("ads" if lead["segment"] in ("N", "G") else "website")
+    return value or ("ads" if lead["segment"] in ("N", "G") else "booking" if lead["segment"] == "K" else "website")
 
 
 def campaign_approved(con, campaign: str) -> bool:
-    """Website: the test email you approved in setup. Meta ads: the Approve button on the dashboard."""
+    """Website: the test email you approved in setup. Meta ads and Elheen: the Approve button on the dashboard."""
     return bool(db.get_state(con, "approved" if campaign == "website" else "approved:" + campaign))
 
 
 def next_due_after(step_sent: int, first_sent: date, today: date) -> Optional[str]:
-    """Due date of the next email after sending `step_sent` today."""
+    """Due date of the next email after sending `step_sent` today, or None after the last follow up.
+
+    Each follow up is planned from the first email (day 3, 7, 14, 30, 60, 90). If one went out late (a busy day,
+    the Mac was off) the next keeps at least half its usual gap, so two never land close together."""
+    step = step_sent + 1
+    if step not in FOLLOW_UP_DAYS:
+        return None
     if step_sent == 0:
         return (today + timedelta(days=FOLLOW_UP_DAYS[1])).isoformat()
-    if step_sent == 1:
-        return max(first_sent + timedelta(days=FOLLOW_UP_DAYS[2]), today + timedelta(days=3)).isoformat()
-    return None
+    usual_gap = FOLLOW_UP_DAYS[step] - FOLLOW_UP_DAYS[step_sent]
+    return max(first_sent + timedelta(days=FOLLOW_UP_DAYS[step]),
+               today + timedelta(days=max(3, usual_gap // 2))).isoformat()
 
 
 def gap() -> float:

@@ -14,7 +14,8 @@ from collections import deque
 from datetime import timedelta
 from typing import Dict, List, Optional
 
-from . import clock, config, db, dnscheck, mailer, replies, safety, schedule, segment, sitecheck, suppression, templates
+from . import (clock, config, db, dnscheck, emailcheck, mailer, replies, safety, schedule, segment, sitecheck, suppression,
+               templates)
 from .config import Inbox, Settings
 from .mailbox import Mailbox
 
@@ -28,9 +29,9 @@ def log(*parts) -> None:
 
 
 class Lock:
-    """Stops two runs of the same job at once (for example the 9:00 job and you by hand)."""
+    """Stops two runs of the same job at once (for example the 8:00 job and you by hand)."""
 
-    MESSAGES = {"send": "Another send is already running (maybe the 9:00 job). Let it finish, or stop it first.",
+    MESSAGES = {"send": "Another send is already running (maybe the 8:00 job). Let it finish, or stop it first.",
                 "auto": "The hourly job is already running."}
 
     def __init__(self, name: str = "send"):
@@ -95,7 +96,18 @@ def compose(con, settings: Settings, inbox: Inbox, lead, step: int, variant: Opt
 
 
 def recheck(con, lead) -> Optional[str]:
-    """Right before a first email: re-verify what we claim. Returns a reason to skip, or None."""
+    """Right before a first email: re-verify the address and what we claim. Returns a reason to skip, or None."""
+    email, fixed, problem = emailcheck.clean(lead["email"])  # leads imported before the address checks got stricter
+    if problem:
+        db.update_lead(con, lead["id"], status="blocked", stop_reason="email address: " + problem)
+        return "email address: " + problem
+    if email != lead["email"]:
+        if db.lead_by_email(con, email) or suppression.is_suppressed(email, suppression.load()):
+            db.update_lead(con, lead["id"], status="blocked", stop_reason="after fixing a typo (%s) it's a duplicate" % fixed)
+            return "after fixing a typo (%s) it's a duplicate or on the suppression list" % fixed
+        db.update_lead(con, lead["id"], email=email, mx_status="unchecked")
+        db.log_event(con, "fixed", "%s: %s" % (lead["business"], fixed), lead["id"])
+        lead = db.lead(con, lead["id"])
     if lead["mx_status"] == "unchecked":
         status = dnscheck.mx_status(lead["email"].split("@")[1])
         db.update_lead(con, lead["id"], mx_status=status)
@@ -137,8 +149,12 @@ class SendRun:
     def ready_inboxes(self) -> List[Inbox]:
         con, ok = self.con, []
         for inbox in self.s.inboxes:
-            if not inbox.password:
-                log("%s: no App Password in .env, skipping this inbox" % inbox.email)
+            if not inbox.can_login:
+                log("%s: no App Password or Google sign in in .env, skipping this inbox" % inbox.email)
+                continue
+            p = safety.inbox_paused(con, inbox.key)
+            if p:
+                log("%s: paused (%s). Resume it on the dashboard." % (inbox.email, p.get("reason", "")))
                 continue
             cached = db.get_state(con, "dns_ok:" + inbox.key)
             if cached == clock.today().isoformat():
@@ -222,21 +238,21 @@ class SendRun:
                                    stop_reason="address refused by the server: %s" % e)
                     suppression.add(con, lead["email"], "hard bounce")
                     log("%s was refused (%s). Marked as a bounce." % (lead["email"], e))
-                    safety.after_bounce(con, row["sent_date"], log)
-                    return "stop_all" if safety.paused(con) else "skipped"
+                    safety.after_bounce(con, row["sent_date"], log, inbox)
+                    return "stop_inbox" if safety.inbox_paused(con, inbox.key) else "skipped"
                 self._record(row, status="failed", error=str(e))
                 what = {"auth": "the mail server refused the login", "temporary": "the mail server is refusing mail for now",
                         "policy": "the mail server refused our email"}.get(e.kind, "sending failed")
-                safety.pause(con, "%s (%s)" % (what, inbox.email), str(e)[:300], log)
-                return "stop_all"
+                safety.pause_inbox(con, inbox, what, str(e)[:300], log)
+                return "stop_inbox"
         self._record(row, status="sent")
         first_date = clock.parse(lead["first_sent_at"]).date() if lead["first_sent_at"] else now.date()
         due = schedule.next_due_after(step, first_date, now.date())
         fields = dict(last_sent_at=row["sent_at"], next_due=due)
         if step == 0:
             fields.update(status="active", inbox=inbox.key, variant=c["variant"], first_sent_at=row["sent_at"], next_step=1)
-        elif step == 1:
-            fields.update(next_step=2)
+        elif due:
+            fields.update(next_step=step + 1)
         else:
             fields.update(status="done", next_step=None, stop_reason="sequence finished, no reply")
         db.update_lead(con, lead_id, **fields)
@@ -291,10 +307,10 @@ class SendRun:
             return 0
         if not schedule.is_send_day(today):
             if not self.dry:
-                log("It's %s in Dubai. No emails on Saturdays or Sundays." % today.strftime("%A"))
+                log("It's %s in Dubai. No emails at weekends (SEND_WEEKENDS=no in .env)." % today.strftime("%A"))
                 return 0
         if not self.dry and not schedule.current_window_end(clock.now()) and not schedule.next_window_start(clock.now()):
-            log("Today's sending hours (9:00 to 22:00 Dubai time) are over. Nothing sent.")
+            log("Today's sending hours (8:00 to 23:00 Dubai time) are over. Nothing sent.")
             return 0
 
         if not self.dry:  # lead files you dropped in since yesterday
@@ -311,7 +327,7 @@ class SendRun:
         if safety.paused(con) and not self.dry:
             return 0
 
-        day = today if schedule.is_send_day(today) else clock.next_weekday(today)
+        day = today if schedule.is_send_day(today) else schedule.next_send_day(today)
         if not self.dry and schedule.fast_today(con):
             self.fast = True
         plan = schedule.plan(con, s, day, inboxes, self.limit, preview=self.dry)
@@ -327,9 +343,12 @@ class SendRun:
             """Today's remaining emails, spread over the rest of the day. Picks up leads you added since."""
             left = None if self.limit is None else max(0, self.limit - self.sent)
             fresh = plan if first else schedule.plan(con, s, day, inboxes, left)
-            begin = max(clock.now(), clock.at(day, 9)) + timedelta(seconds=random.uniform(0, 120 if first else 20))
+            begin = max(clock.now(), clock.at(day, *schedule.START)) + timedelta(seconds=random.uniform(0, 120 if first else 20))
             end = clock.at(day, *schedule.LAST_PLANNED)
             gap = schedule.FAST_GAP_SECONDS if self.fast else schedule.MIN_GAP_SECONDS
+            sent_today = con.execute("SELECT COUNT(*) FROM messages WHERE sent_date=? AND kind='campaign' "
+                                     "AND status IN ('sent', 'bounced')", (day.isoformat(),)).fetchone()[0]
+            safety.note_planned(con, day.isoformat(), sent_today + sum(len(v["items"]) for v in fresh.values()))
             for k, v in fresh.items():
                 queues[k] = deque((l["id"], step) for l, step in v["items"])
                 if self.fast:  # everything is due now: the gaps below set the pace, about one a minute
@@ -368,7 +387,7 @@ class SendRun:
                 if nxt is None:
                     left = sum(len(q) for q in queues.values())
                     if left:
-                        log("It's %s, today's sending hours are over. %d emails move to the next weekday."
+                        log("It's %s, today's sending hours are over. %d emails move to tomorrow."
                             % (now.strftime("%H:%M"), left))
                     break
                 log("Waiting until %s to start sending (leave this running)." % nxt.strftime("%H:%M"))
@@ -423,8 +442,8 @@ class SendRun:
                     soonest = last_send + timedelta(seconds=schedule.FAST_GAP_SECONDS)
                 else:
                     last_gap = schedule.global_gap()
-                    # the next planned time, but never sooner than 3 minutes after this one
-                    soonest = last_send + timedelta(seconds=schedule.MIN_GAP_SECONDS + random.uniform(0, 60))
+                    # the next planned time, but never sooner than a minute after this one
+                    soonest = last_send + timedelta(seconds=schedule.MIN_GAP_SECONDS + random.uniform(0, 30))
                 planned = targets[key][0] if targets[key] else soonest
                 next_ok[key] = max(planned, soonest)
             elif targets[key]:
@@ -459,7 +478,7 @@ class SendRun:
                   % (today.strftime("%A"), clock.nice(day)))
         else:
             print("Plan for today, %s (Dubai time). Nothing is being sent: this is a dry run." % clock.nice(day))
-        print("Emails go out one at a time, spread from 9:00 to 21:45 Dubai time (most of them during the day),")
+        print("Emails go out one at a time, spread from 8:00 to 22:45 Dubai time (most of them during the day),")
         print("inboxes taking turns. Follow ups first, then new leads.")
         p = safety.paused(con)
         if p:

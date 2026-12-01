@@ -90,7 +90,9 @@ def test_daily_limits(project, con, settings):
     assert schedule.limits(con, inbox, day)["cap"] == 50  # your setting: 50 a day per inbox from day one
     assert schedule.limits(con, config.load_settings(dict(ENV, INBOX1_DAILY_CAP="20")).inboxes[0], day)["cap"] == 20
     assert schedule.limits(con, config.load_settings(dict(ENV, DAILY_LIMIT="80")).inboxes[0], day)["cap"] == 80
-    assert schedule.limits(con, config.load_settings(dict(ENV, DAILY_LIMIT="500")).inboxes[0], day)["cap"] == 100
+    assert schedule.limits(con, config.load_settings(dict(ENV, DAILY_LIMIT="900")).inboxes[0], day)["cap"] == 500  # Gmail's limit
+    no_setting = {k: v for k, v in ENV.items() if k != "DAILY_LIMIT"}
+    assert schedule.limits(con, config.load_settings(no_setting).inboxes[0], day)["cap"] == 500  # what is queued is the limit
 
 
 def run_day(con, settings, fake_clock, when):
@@ -111,7 +113,7 @@ def add_leads(con, n, segment="B"):
         )
 
 
-def test_send_day_respects_limits_windows_and_gaps(project, con, settings, smtp, dns_pass, fake_clock, no_network_mail):
+def test_send_day_respects_limits_windows_and_gaps(project, con, settings, smtp, dns_pass, fake_clock, no_network_mail, monkeypatch):
     add_leads(con, 12)
     sent = run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ))
     assert sent == 0, "nothing is sent before approval"
@@ -120,7 +122,7 @@ def test_send_day_respects_limits_windows_and_gaps(project, con, settings, smtp,
     assert sent == 12 and len(smtp.outbox) == 12  # all 12 leads fit in today's 50
     assert len(no_network_mail) >= 2  # replies were checked before sending and at the end of the day
     times = [clock.parse(r["sent_at"]) for r in con.execute("SELECT sent_at FROM messages ORDER BY id")]
-    assert all(clock.at(times[0].date(), 9) <= t <= clock.at(times[0].date(), 21, 46) for t in times)
+    assert all(clock.at(times[0].date(), 8) <= t <= clock.at(times[0].date(), 22, 46) for t in times)
     gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:])]
     assert all(g >= 180 for g in gaps), gaps
     assert (times[-1] - times[0]).total_seconds() > 4 * 3600  # spread over the day, not a morning burst
@@ -131,10 +133,11 @@ def test_send_day_respects_limits_windows_and_gaps(project, con, settings, smtp,
     assert "http" not in body and body.rstrip().endswith("Just reply no and we won't email again")
     # a second run the same day sends nothing more
     assert run_day(con, settings, fake_clock, datetime(2026, 11, 9, 10, 30, tzinfo=clock.TZ)) == 0
-    # weekends: nothing
+    # weekends: nothing when SEND_WEEKENDS=no
+    monkeypatch.setenv("SEND_WEEKENDS", "no")
     assert run_day(con, settings, fake_clock, datetime(2026, 11, 14, 9, 0, tzinfo=clock.TZ)) == 0
     # after the windows: nothing
-    assert run_day(con, settings, fake_clock, datetime(2026, 11, 10, 22, 30, tzinfo=clock.TZ)) == 0
+    assert run_day(con, settings, fake_clock, datetime(2026, 11, 10, 23, 10, tzinfo=clock.TZ)) == 0
     variants = [r[0] for r in con.execute("SELECT variant FROM messages WHERE step=0")]
     assert abs(variants.count("A") - variants.count("B")) <= 1
 
@@ -162,8 +165,20 @@ def test_follow_ups_go_first_and_thread(project, con, settings, smtp, dns_pass, 
     smtp.outbox.clear()
     run_day(con, settings, fake_clock, datetime(2026, 11, 16, 9, 0, tzinfo=clock.TZ))  # day 7: follow up 2
     texts = [m.get_content() for m in smtp.outbox if m["To"].startswith("owner")]
-    assert len(texts) == 5 and all("One last note" in t for t in texts)
-    assert con.execute("SELECT COUNT(*) FROM leads WHERE status='done'").fetchone()[0] == len(texts)
+    assert len(texts) == 5 and all("had another thought" in t for t in texts)
+    lead = db.lead_by_email(con, "owner0@shop0.ae")
+    assert lead["status"] == "active" and lead["next_step"] == 3 and lead["next_due"] == "2026-11-23"   # day 14
+    # the rest of the sequence: day 14, 30, 60 and 90, every one in the same thread, then it stops
+    for when, step, words in (((2026, 11, 23), 3, "just checking in"), ((2026, 12, 9), 4, "keep this one short"),
+                              ((2027, 1, 8), 5, "Our offer for Shop 0 is still open"),
+                              ((2027, 2, 8), 6, "this is our last email for now")):
+        smtp.outbox.clear()
+        run_day(con, settings, fake_clock, datetime(*when, 9, 0, tzinfo=clock.TZ))
+        mine = [m for m in smtp.outbox if m["To"] == "owner0@shop0.ae"]
+        assert len(mine) == 1 and words in mine[0].get_content() and mine[0]["Subject"] == "Re: Shop 0 website", (when, step)
+        assert con.execute("SELECT step FROM messages WHERE to_email='owner0@shop0.ae' ORDER BY id DESC").fetchone()[0] == step
+    assert db.lead_by_email(con, "owner0@shop0.ae")["status"] == "done"
+    assert con.execute("SELECT COUNT(*) FROM messages WHERE to_email='owner0@shop0.ae'").fetchone()[0] == 7
 
 
 REPLY = """From: Shop Owner <owner0@shop0.ae>
@@ -213,23 +228,30 @@ def test_out_of_office_pushes_the_next_email(project, con, settings, smtp, dns_p
     assert lead["status"] == "active" and lead["next_due"] == "2026-11-21"
 
 
-def test_bounce_over_3_percent_pauses(project, con, settings, smtp, dns_pass, fake_clock):
+def test_three_bounces_in_a_day_pause(project, con, settings, smtp, dns_pass, fake_clock):
     approve(con)
     add_leads(con, 5)
     run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ))
     from test_checks import BOUNCE
 
-    mid = con.execute("SELECT message_id FROM messages WHERE to_email='owner2@shop2.ae'").fetchone()[0]
-    raw = BOUNCE.replace("gone@oldsalon.ae", "owner2@shop2.ae").replace("<abc123@gmail.com>", mid)
-    info = replies.process(con, settings, settings.inboxes[0], raw.encode())
-    assert info["label"] == "bounce (hard)"
-    assert db.lead_by_email(con, "owner2@shop2.ae")["status"] == "bounced"
+    for n in (0, 1, 2):
+        mid = con.execute("SELECT message_id FROM messages WHERE to_email='owner%d@shop%d.ae'" % (n, n)).fetchone()[0]
+        raw = BOUNCE.replace("gone@oldsalon.ae", "owner%d@shop%d.ae" % (n, n)).replace("<abc123@gmail.com>", mid)
+        info = replies.process(con, settings, settings.inboxes[0], raw.encode())
+        assert info["label"] == "bounce (hard)"
+        assert db.lead_by_email(con, "owner%d@shop%d.ae" % (n, n))["status"] == "bounced"
     assert "owner2@shop2.ae" in suppression.load()
-    p = safety.paused(con)
-    assert p and "1 of 5" in p["reason"]
-    assert run_day(con, settings, fake_clock, datetime(2026, 11, 10, 9, 0, tzinfo=clock.TZ)) == 0
-    safety.resume(con)
-    assert not safety.paused(con)
+    # Each bounce counts against the inbox that sent it: one that reaches 3 in a day pauses, the others carry on.
+    held = {i.key: safety.inbox_paused(con, i.key) for i in settings.inboxes}
+    counts = dict(con.execute("SELECT inbox, COUNT(*) FROM messages WHERE status='bounced' GROUP BY inbox").fetchall())
+    for key, n in counts.items():
+        assert bool(held[key]) == (n >= 3), (key, n)
+    assert not safety.paused(con), "sending as a whole never stops for bounces"
+    for key, p in held.items():
+        if p:
+            assert "of its emails bounced on 2026-11-09" in p["reason"]
+            safety.resume_inbox(con, key)
+            assert not safety.inbox_paused(con, key)
 
 
 def test_spam_complaint_pauses_and_suppresses(project, con, settings, smtp, dns_pass, fake_clock):
@@ -240,7 +262,9 @@ def test_spam_complaint_pauses_and_suppresses(project, con, settings, smtp, dns_
     raw = REPLY.format(mid=mid).replace("Yes please send me some examples", "Stop spamming me or I will report you")
     info = replies.process(con, settings, settings.inboxes[0], raw.encode())
     assert info["label"] == "opt_out"
-    assert safety.paused(con) and "owner0@shop0.ae" in suppression.load()
+    sent_by = con.execute("SELECT inbox FROM messages").fetchone()[0]
+    assert safety.inbox_paused(con, "inbox1") and "owner0@shop0.ae" in suppression.load(), "the inbox that got the reply pauses"
+    assert not safety.paused(con)
 
 
 def test_smtp_rejection_pauses(project, con, settings, smtp, dns_pass, fake_clock):
@@ -248,7 +272,8 @@ def test_smtp_rejection_pauses(project, con, settings, smtp, dns_pass, fake_cloc
     add_leads(con, 3)
     smtp.fail_data = (550, b"5.4.5 Daily user sending limit exceeded")
     run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ))
-    assert len(smtp.outbox) == 0 and "refused" in safety.paused(con)["reason"]
+    assert len(smtp.outbox) == 0 and not safety.paused(con)
+    assert all("refused" in safety.inbox_paused(con, i.key)["reason"] for i in settings.inboxes), "each inbox the server refused pauses itself"
 
 
 def test_refused_address_is_a_bounce(project, con, settings, smtp, dns_pass, fake_clock):
@@ -257,7 +282,7 @@ def test_refused_address_is_a_bounce(project, con, settings, smtp, dns_pass, fak
     smtp.refuse["owner0@shop0.ae"] = (550, b"5.1.1 The email account that you tried to reach does not exist")
     run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ))
     assert db.lead_by_email(con, "owner0@shop0.ae")["status"] == "bounced"
-    assert safety.paused(con)  # 1 of 1 sent that day bounced: over 3%
+    assert not safety.paused(con)  # one bounce: it carries on (3 in a day pause)
 
 
 def test_two_inboxes_share_leads(project, con, smtp, dns_pass, fake_clock):
@@ -270,12 +295,17 @@ def test_two_inboxes_share_leads(project, con, smtp, dns_pass, fake_clock):
     by_inbox = dict(con.execute("SELECT inbox, COUNT(*) FROM messages GROUP BY inbox").fetchall())
     assert by_inbox == {"inbox1": 10, "inbox2": 10}
     senders = [m["From"] for m in smtp.outbox]
-    assert len(set(senders[:4])) == 2  # they take turns from the start
+    # Both start early in the day (each inbox's emails are spread over the whole day, so the very first few can
+    # come from one of them: checking the first 4 failed about 1 run in 20).
+    assert all(min(i for i, f in enumerate(senders) if inbox in f) < 10 for inbox in ("samilatrizcoreach@gmail.com", "samil@rizcoreach-mail.com"))
 
 
-def test_dry_run_sends_nothing(project, con, settings, smtp, fake_clock, capsys):
+def test_dry_run_sends_nothing(project, con, settings, smtp, fake_clock, capsys, monkeypatch):
     add_leads(con, 3)
-    fake_clock.set(datetime(2026, 11, 8, 12, 0, tzinfo=clock.TZ))  # a Sunday
+    fake_clock.set(datetime(2026, 11, 8, 12, 0, tzinfo=clock.TZ))  # a Sunday: emails go out every day by default
+    sender.SendRun(con, settings, dry_run=True).run()
+    assert "Plan for today, Sunday 8 November" in capsys.readouterr().out
+    monkeypatch.setenv("SEND_WEEKENDS", "no")                       # Monday to Friday only
     sender.SendRun(con, settings, dry_run=True).run()
     out = capsys.readouterr().out
     assert "This is what Monday 9 November would send" in out and "Subject: Shop 0 website" in out
@@ -302,8 +332,8 @@ def test_fifty_a_day_from_each_inbox_all_go_out_by_10pm(project, con, smtp, dns_
     assert sent == 100
     rows = con.execute("SELECT inbox, sent_at FROM messages WHERE sent_date='2026-11-09' ORDER BY sent_at").fetchall()
     times = [clock.parse(r["sent_at"]) for r in rows]
-    assert times[-1] <= clock.at(times[0].date(), 22) and times[0] >= clock.at(times[0].date(), 9)
-    assert all((b - a).total_seconds() >= 60 for a, b in zip(times, times[1:]))  # never two at once
+    assert times[-1] <= clock.at(times[0].date(), 23) and times[0] >= clock.at(times[0].date(), 8)
+    assert all((b - a).total_seconds() >= 45 for a, b in zip(times, times[1:]))  # never two at once
     by_six = sum(1 for t in times if t.hour < 18)
     assert by_six >= len(times) * 0.65  # most go out during the working day
     per_hour = lambda hours: sum(1 for t in times if t.hour in hours) / len(hours)  # noqa: E731
@@ -312,7 +342,7 @@ def test_fifty_a_day_from_each_inbox_all_go_out_by_10pm(project, con, smtp, dns_
     for r in rows:
         by_inbox.setdefault(r["inbox"], []).append(clock.parse(r["sent_at"]))
     for key, ts in by_inbox.items():
-        assert len(ts) == 50 and all((b - a).total_seconds() >= 180 for a, b in zip(ts, ts[1:])), key
+        assert len(ts) == 50 and all((b - a).total_seconds() >= 60 for a, b in zip(ts, ts[1:])), key
 
 
 def test_late_start_catches_up_without_bursts(project, con, settings, smtp, dns_pass, fake_clock):
@@ -321,26 +351,25 @@ def test_late_start_catches_up_without_bursts(project, con, settings, smtp, dns_
     add_leads(con, 60)
     sent = run_day(con, settings, fake_clock, datetime(2026, 11, 9, 20, 45, tzinfo=clock.TZ))  # Mac woke at 20:45
     times = [clock.parse(r[0]) for r in con.execute("SELECT sent_at FROM messages WHERE sent_date='2026-11-09' ORDER BY sent_at")]
-    assert 0 < sent < 50 and times[-1] < clock.at(times[0].date(), 22)
-    assert all((b - a).total_seconds() >= 180 for a, b in zip(times, times[1:]))
+    assert 0 < sent <= 50 and times[-1] < clock.at(times[0].date(), 23)
+    assert all((b - a).total_seconds() >= 45 for a, b in zip(times, times[1:]))
     assert con.execute("SELECT COUNT(*) FROM leads WHERE status='queued'").fetchone()[0] == 60 - sent  # the rest wait
 
 
-def test_warming_inbox_sends_no_cold_email_and_forecast(project, con, fake_clock):
+def test_new_inbox_starts_small_and_rises_by_itself(project, con, fake_clock):
     (project / ".env").write_text("# test\n")
     s = config.load_settings(dict(ENV, INBOX2_EMAIL="rizco.two@gmail.com", INBOX2_APP_PASSWORD="abcdefghijklmnop"))
     one, two = s.inboxes
     fake_clock.set(datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ))
     db.set_state(con, "warmup_start:inbox2", "2026-11-09")
-    assert schedule.limits(con, two, clock.today())["cap"] == 0
-    assert "warming up, day 1 of 14" in schedule.limits(con, two, clock.today())["why"]
-    assert schedule.cap_on(con, two, datetime(2026, 11, 20).date()) == 0
-    assert schedule.cap_on(con, two, datetime(2026, 11, 23).date()) == 50   # first weekday after 14 days
-    assert schedule.cap_on(con, one, datetime(2026, 11, 9).date()) == 50
-    f = schedule.forecast(con, [one, two], targets=(50, 100, 150))
-    assert f["today"] == 50 and f["full"] == 100
-    assert f["reach"][50] == datetime(2026, 11, 9).date() and f["reach"][100] == datetime(2026, 11, 23).date()
-    assert f["reach"][150] == "needs 1 more inbox"
+    assert schedule.limits(con, two, clock.today())["cap"] == 5, "cold email from day 1, a few"
+    assert "new inbox, day 1: 5 a day, rising by itself" in schedule.limits(con, two, clock.today())["why"]
+    assert [schedule.cap_on(con, two, datetime(2026, 11, d).date()) for d in (15, 16, 22, 23, 29, 30)] == [5, 12, 12, 25, 25, 40]
+    assert schedule.cap_on(con, one, datetime(2026, 11, 9).date()) == 50, "an inbox that wasn't added as new is not ramped"
+    f = schedule.forecast(con, [one, two], targets=(50, 90, 100))
+    assert f["today"] == 55 and f["full"] == 90, "a new free Gmail stays at 40 a day"
+    assert f["reach"][50] == datetime(2026, 11, 9).date() and f["reach"][90] == datetime(2026, 11, 30).date()
+    assert f["reach"][100] == "needs 1 more inbox"
 
 
 def test_leads_added_during_the_day_go_out_the_same_day(project, con, settings, smtp, dns_pass, fake_clock, monkeypatch):
@@ -361,7 +390,7 @@ def test_leads_added_during_the_day_go_out_the_same_day(project, con, settings, 
     monkeypatch.setattr(sender.SendRun, "send_one", send_one)
     assert run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ)) == 7
     late = [clock.parse(r[0]) for r in con.execute("SELECT sent_at FROM messages WHERE to_email LIKE 'late%'")]
-    assert len(late) == 4 and all(t > added[0] and t.hour < 22 for t in late)
+    assert len(late) == 4 and all(t > added[0] and t.hour < 23 for t in late)
 
 
 def test_hourly_job_starts_the_sender_when_there_is_more_to_send(project, con, settings, fake_clock, monkeypatch):
@@ -375,10 +404,12 @@ def test_hourly_job_starts_the_sender_when_there_is_more_to_send(project, con, s
     assert not cli.start_sending_if_needed(con, settings)                 # not approved yet
     approve(con)
     assert cli.start_sending_if_needed(con, settings) and len(started) == 1
-    fake_clock.set(datetime(2026, 11, 9, 21, 50, tzinfo=clock.TZ))
+    fake_clock.set(datetime(2026, 11, 9, 22, 50, tzinfo=clock.TZ))
     assert not cli.start_sending_if_needed(con, settings)                 # too late today
     fake_clock.set(datetime(2026, 11, 14, 11, 0, tzinfo=clock.TZ))
-    assert not cli.start_sending_if_needed(con, settings)                 # Saturday
+    monkeypatch.setenv("SEND_WEEKENDS", "no")
+    assert not cli.start_sending_if_needed(con, settings)                 # Saturday, with weekends off
+    monkeypatch.delenv("SEND_WEEKENDS")
     fake_clock.set(datetime(2026, 11, 10, 11, 0, tzinfo=clock.TZ))
     con.execute("UPDATE leads SET status='done'")
     assert not cli.start_sending_if_needed(con, settings)                 # nothing left to send
@@ -439,3 +470,20 @@ def test_pressing_send_the_rest_now_during_a_normal_day(project, con, settings, 
     assert run_day(con, settings, fake_clock, datetime(2026, 11, 9, 9, 0, tzinfo=clock.TZ)) == 12
     times = [clock.parse(r[0]) for r in con.execute("SELECT sent_at FROM messages ORDER BY sent_at")]
     assert (times[-1] - pressed[0]).total_seconds() < 15 * 60       # the other 11 within about 12 minutes
+
+
+def test_lead_hunter_file_is_taken_as_it_is(project, con, monkeypatch):
+    """Lead Hunter already judged each website: its segment column wins, so a weak site the cold email system would
+    call good (or couldn't check) still goes out instead of being skipped."""
+    from outreach import sitecheck
+
+    monkeypatch.setattr(sitecheck, "check_site", lambda url: {"state": "ok", "final_url": url, "https": True, "mobile": True, "checked_at": "2026-11-26T10:00:00+04:00"})
+    header = ["business_name", "first_name", "email", "website", "instagram", "phone", "niche", "area", "source", "notes", "status", "segment"]
+    rows = [["Glow Salon", "", "info@glowsalon.ae", "https://glowsalon.ae/", "", "", "Salons", "JLT, Dubai", "Google Maps", "", "New", "C"],
+            ["Bloom Nails", "", "bloomnails@gmail.com", "", "", "", "Salons", "JLT, Dubai", "Google", "", "New", "B"],
+            ["Fresh Cafe", "", "hello@freshcafe.ae", "https://freshcafe.ae/", "", "", "Cafes", "JLT, Dubai", "Google Maps", "new business", "New", "A"]]
+    path = write_csv(project, "rizcoreach-cold-email-2026-11-26.csv", rows, header)
+    r = importer.import_file(con, path, log=lambda *a: None)
+    got = {l["email"]: l["segment"] for l in con.execute("SELECT email, segment FROM leads")}
+    assert got == {"info@glowsalon.ae": "C", "bloomnails@gmail.com": "B", "hello@freshcafe.ae": "A"}, got
+    assert r["stats"].get("seg_SKIP", 0) == 0

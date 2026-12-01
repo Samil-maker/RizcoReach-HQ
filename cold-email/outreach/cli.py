@@ -49,7 +49,7 @@ def cmd_check(args) -> int:
     print("   WhatsApp number:  %s" % (names.format_whatsapp(s.whatsapp) or "(empty)"))
     print("   Test emails go to: %s" % (s.test_email_to or "(empty: set TEST_EMAIL_TO)"))
     for i in s.inboxes:
-        print("   %s: %s via %s, App Password %s" % (i.key, i.email, i.label, config.mask(i.password)))
+        print("   %s: %s via %s, %s" % (i.key, i.email, i.label, "signs in with Google" if i.uses_google_login else "App Password %s" % config.mask(i.password)))
         print("      sending: %s:%s   replies: %s:%s" % (i.smtp_host, i.smtp_port, i.imap_host, i.imap_port))
     for w in s.warnings:
         print("\n   WARNING: " + w)
@@ -76,7 +76,7 @@ def cmd_check(args) -> int:
             all_ok = False
 
         print("\n   SMTP login (sending), sends nothing:")
-        if not inbox.password:
+        if not inbox.can_login:
             print("   SKIPPED: no App Password yet")
             all_ok = False
         else:
@@ -175,7 +175,7 @@ def cmd_preview(args) -> int:
         if leads and not shown_followups:
             shown_followups = True
             lead = leads[0]
-            for step in (1, 2):
+            for step in sorted(schedule.FOLLOW_UP_DAYS):
                 body, full = templates.follow_up(lead, step, s)
                 print("\n" + "-" * 72)
                 print("Follow up %d (day %d, same thread, subject Re: ...), for %s" % (step, schedule.FOLLOW_UP_DAYS[step], lead["business"]))
@@ -310,7 +310,7 @@ def cmd_approve(args) -> int:
         lim = schedule.limits(con, i, clock.today())
         print("  %s: %s" % (i.email, lim["why"]))
     print("\nPreview the first day:   rizco send --dry-run")
-    print("Start sending:           rizco send   (or let the 9:00 job do it, see README step 7)")
+    print("Start sending:           rizco send   (or let the 8:00 job do it, see README step 7)")
     return 0
 
 
@@ -340,7 +340,7 @@ def cmd_send(args) -> int:
     if args.limit is not None:
         print("Sending at most %d emails today (the daily limit still applies)." % args.limit)
     with sender.Lock():
-        sender.log("Send started. Leave this window open, or let the 9:00 job run it. Ctrl+C stops it safely.")
+        sender.log("Send started. Leave this window open, or let the 8:00 job run it. Ctrl+C stops it safely.")
         try:
             run.run()
         except KeyboardInterrupt:
@@ -451,10 +451,10 @@ def cmd_launchd(args) -> int:
     for w in launchd.warnings():
         print("WARNING: " + w + "\n")
     print(launchd.install())
-    print("\nImportant: the job only runs if your Mac is on and awake at 9:00 (if it was asleep, it runs as soon as it")
+    print("\nImportant: the job only runs if your Mac is on and awake at 8:00 (if it was asleep, it runs as soon as it")
     print("wakes, and sends whatever fits in what is left of the windows). Keep it plugged in with the lid open.")
-    print("To make the Mac wake itself at 8:55 on weekdays, run once:")
-    print("  sudo pmset repeat wakeorpoweron MTWRF 08:55:00")
+    print("To make the Mac wake itself at 7:55 every day, run once:")
+    print("  sudo pmset repeat wakeorpoweron MTWRFSU 07:55:00")
     return 0
 
 
@@ -479,13 +479,19 @@ def cmd_auto(args) -> int:
         return 0
     try:
         sender.log("Hourly check")
+        from . import actions
+
+        back = actions.check_ins_due(con)
+        if back:
+            launchd.notify("RizcoReach: %d to check in with" % back,
+                           "They said not now a while ago. A check in is drafted on your dashboard under Reply to these.")
         for result in importer.import_pending(con, log=sender.log):
             st = result["stats"]
             for line in importer.summary_lines(result):
                 sender.log(line.strip())
             if st["imported"]:
                 launchd.notify("RizcoReach: %d new leads imported" % st["imported"],
-                               "A %d, B %d, C %d, skipped %d. They go out from the next 9:00 run."
+                               "A %d, B %d, C %d, skipped %d. They go out from the next 8:00 run."
                                % (st["seg_A"], st["seg_B"], st["seg_C"], st["seg_SKIP"]))
         from . import warmup
 
@@ -496,7 +502,7 @@ def cmd_auto(args) -> int:
         if s.problems or not any(i.has_imap for i in s.inboxes):
             sender.log("Settings incomplete, not checking replies: " + " ".join(s.problems))
         elif sender.Lock.held("send"):
-            sender.log("The 9:00 send is running and checks replies itself.")
+            sender.log("The 8:00 send is running and checks replies itself.")
         else:
             found = replies.check_all(con, s, log=sender.log)
             hot = [r for r in found if r["label"] in ("interested", "question")]
@@ -524,7 +530,7 @@ def start_sending_if_needed(con, s: Settings) -> bool:
         return False
     if not schedule.is_send_day(today) or not schedule.current_window_end(now) or now >= clock.at(today, *schedule.LAST_PLANNED):
         return False
-    left = sum(len(v["items"]) for v in schedule.plan(con, s, today, [i for i in s.inboxes if i.password]).values())
+    left = sum(len(v["items"]) for v in schedule.plan(con, s, today, safety.sendable(con, s.inboxes)).values())
     if not left:
         return False
     sender.log("%d emails can still go out today. Starting the sender." % left)
@@ -598,10 +604,10 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("import", help="import the lead files in leads/inbox/")
     sp.add_argument("--map", action="append", metavar='FIELD="Column"', help='say which column is which, e.g. --map email="Contact Email"')
     sp.add_argument("--no-site-check", action="store_true", help="skip the website checks (leads with a website become Skip)")
-    sp.add_argument("--campaign", choices=["auto", "website", "ads"], default="auto",
+    sp.add_argument("--campaign", choices=["auto", "website", "ads", "booking"], default="auto",
                     help="website or ads (Meta ads). auto: Lead Hunter's Meta ads export is ads, the rest website")
     sp = sub.add_parser("preview", help="show the segments and sample emails")
-    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "a", "b", "c", "n", "g"])
+    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "K", "a", "b", "c", "n", "g", "k"])
     sp.add_argument("--count", type=int, default=3)
     sp = sub.add_parser("test-email", help="send ONE real test email to yourself (asks first)")
     sp.add_argument("--to")
@@ -623,7 +629,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("suppress", help="never email this address (or @domain.com) again")
     sp.add_argument("email")
     sp.add_argument("reason", nargs="?")
-    sp = sub.add_parser("launchd", help="the Mac job that sends at 9:00 on weekdays: install, uninstall, status, show")
+    sp = sub.add_parser("launchd", help="the Mac job that sends at 8:00 every day: install, uninstall, status, show")
     sp.add_argument("action", choices=["install", "uninstall", "status", "show"])
     sub.add_parser("help")
     return p

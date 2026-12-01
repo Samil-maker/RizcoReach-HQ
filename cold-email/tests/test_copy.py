@@ -90,9 +90,9 @@ def test_follow_ups():
     b1, f1 = templates.follow_up(lead("B"), 1, S)
     assert b1.startswith("Hi there just bringing this back up")
     b2, f2 = templates.follow_up(lead("B", first="Sara"), 2, S)
-    assert b2.startswith("One last note Sara. If it helps we can")
+    assert b2.startswith("Hi Sara had another thought. If it helps we can")
     b2, _ = templates.follow_up(lead("B"), 2, S)
-    assert b2.startswith("One last note. If it helps")
+    assert b2.startswith("Hi there had another thought. If it helps")
     for b, f in ((b1, f1), (b2, f2)):
         assert templates.lint("Re: Glossy PPF website", b, f, 1)[0] == []
         assert not FIRST_PERSON.search(f)
@@ -130,17 +130,19 @@ def test_found_on_never_names_a_page_we_did_not_see():
     assert names.found_on("", "") == "Google Maps"
 
 
-def test_follow_up_1_carries_the_portfolio_link():
-    body, full = templates.follow_up(lead("B"), 1, S)
-    assert body == ("Hi there just bringing this back up in case it got buried. Here are a few sites we've built so you "
-                    "can see the style\n\n" + config.DEFAULT_EXAMPLES_LINK)
-    assert templates.lint("Re: Glossy PPF website", body, full, 1)[0] == []
-    assert full.endswith(templates.OPT_OUT)
-    for seg in "ABC":  # the first email still has no link
+def test_no_cold_email_carries_a_link():
+    """People don't click links from strangers: the work goes inside the reply when they ask (portfolio.py)."""
+    from outreach import schedule
+
+    for seg in "ABC":
         subject, b, f = templates.first_email(lead(seg), "A", S)
         assert "http" not in f and templates.lint(subject, b, f, 0)[0] == []
-    no_link = config.Settings(whatsapp="0501234567", examples_link="")
-    assert templates.follow_up(lead("B"), 1, no_link)[0] == "Hi there just bringing this back up in case it got buried."
+    for step in sorted(schedule.FOLLOW_UP_DAYS):
+        body, full = templates.follow_up(lead("B"), step, S)
+        assert "http" not in full and "drive.google" not in full
+    body, _ = templates.follow_up(lead("B"), 1, S)
+    assert body == ("Hi there just bringing this back up in case it got buried. Happy to send over a few websites we've "
+                    "built so you can see the style. Just reply yes")
 
 
 def test_prices_come_from_settings():
@@ -153,20 +155,26 @@ def test_prices_come_from_settings():
     assert env_s.website_price == 2000 and env_s.care_price == 450
 
 
-def test_meta_ads_offer_by_niche():
+def test_meta_ads_emails_sell_the_appointment_setters_and_state_the_real_price():
     s = config.Settings(whatsapp="0501234567")
+
     def ads(niche, business="Glow"):
         return {"segment": "N", "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
                 "observation": "", "source": "", "instagram": "", "address": ""}
-    clinic = templates.first_email(ads("Dental clinics"), "A", s)[1]
-    assert "Nothing upfront. You only pay once you've had your first genuine lead" in clinic
-    assert "job seekers or suppliers" in clinic and "WhatsApp first" in clinic   # selling the screening system
-    for home in (ads("Interior designers"), ads("", "Luxe Interiors"), ads("Renovation companies"), ads("Landscaping")):
-        body = templates.first_email(home, "A", s)[1]
-        assert "One flat monthly rate" in body and "Nothing upfront" not in body
-    assert "Nothing upfront" not in templates.first_email(ads("Dental clinics"), "B", s)[1]  # B has no offer line
-    assert "first genuine lead" in templates.draft_reply("interested", ads("Gyms"), "yes", s)
-    assert "[Your monthly rate" in templates.draft_reply("interested", ads("Interior designers"), "yes", s)
+    for niche in ("Dental clinics", "Interior designers", "Gyms"):
+        subject, body, full = templates.first_email(ads(niche), "A", s)
+        assert "appointment setters call or WhatsApp" in body and "genuine and interested" in body
+        assert "It's a one time setup fee and then 850 AED a month" in body
+        assert "Nothing upfront" not in full and "first genuine lead" not in full and "free" not in full.lower()
+        assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(body) < 80
+    b = templates.first_email(ads("Dental clinics"), "B", s)[1]
+    assert "AED" not in b and "appointment setters" in b            # B has no price
+    d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
+    assert "one time setup fee of 850 AED and then 850 AED a month" in d and "call or WhatsApp every enquiry" in d
+    q = templates.draft_reply("question", ads("Gyms"), "how much is it?", s)
+    assert "one time setup fee of 850 AED and then 850 AED a month" in q
+    env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900"})
+    assert (env_s.ads_setup_price, env_s.ads_monthly_price) == (1200, 900)
 
 
 def test_the_plan_line_shortens_before_dropping_the_area():

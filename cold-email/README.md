@@ -28,7 +28,7 @@ If a window asks to install "command line developer tools", click **Install** an
 - a **Gmail App Password**: it opens the right Google page and tells you what to click
   (sign in as samilatrizcoreach@gmail.com, turn on 2-Step Verification if asked, name it RizcoReach, copy the 16 letters, paste)
 - whether the test email landed in your **Inbox** (not Spam) and reads right
-- whether your Mac should wake itself at 8:55 on weekdays (it asks for your Mac password)
+- whether your Mac should wake itself at 7:55 every day (it asks for your Mac password)
 
 That's it. It updates itself once a day (outside sending hours, and only to a version whose tests pass).
 Pasting the same line again also updates it right away, without asking the questions again.
@@ -44,15 +44,29 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
 - **Replies:** everyone waiting for you is at the top with what they wrote and your drafted answer. Press
   **Open Gmail Drafts** to send it (or **Copy reply**, or **WhatsApp**), then **Done, I replied** or **Became a client**.
   Tip: add samilatrizcoreach@gmail.com to the Gmail app on your phone so you see replies the moment they arrive.
-- **Two campaigns: Website and Meta ads.** When you drop a file in, pick who it's for (Auto sends Lead Hunter's Meta
+- **Campaigns: Website and Meta ads.** When you drop a file in, pick who it's for (Auto sends Lead Hunter's Meta
   ads export to Meta ads and everything else to Website). Meta ads emails stay off until you read them and press
   **Approve Meta ads emails** under Campaigns, and they only go out from an inbox set to send Meta ads.
-- **More emails a day:** make a new Gmail account, then **Add an inbox** on the dashboard and choose what it sends
-  (Website, Meta ads or Both). Each inbox sends 50 a day (change it under Controls); a brand new account warms up
-  for 14 days first. The dashboard shows the date you'll reach 50 and 100 a day.
+- **Elheen, the booking system: a third campaign.** It has its own emails (asking how they handle bookings today,
+  signed Elheen, never mentioning RizcoReach or websites), its own six follow ups and its own reply drafts. It only
+  goes out from an inbox set to send Elheen emails: **Add an inbox** with elheen.com@gmail.com and choose
+  **Elheen emails**. Drop a lead file and pick **Elheen** (a file named with "elheen" or "booking" picks it by itself).
+  Elheen emails stay off until you read them and press **Approve Elheen emails** under Campaigns. Each business gets
+  one campaign only, so nobody hears from RizcoReach and Elheen about the same thing. The name in the emails is
+  `BOOKING_BRAND` in `.env` (Elheen unless you change it).
+- **More emails a day:** make a new Gmail account, then **Add an inbox** on the dashboard, choose what it sends
+  and press **Connect with Google**: pick the account, press Allow. No 2-Step Verification, no App Password (new
+  Gmail accounts often can't make one). The first time there is a one time setup (below). A brand new account
+  starts with 5 cold emails a day on day 1 and rises by itself (12 from day 8, 25 from day 15, then 40), warming up
+  every day with your other inboxes. An inbox you already had sends everything queued, up to 500 a day.
 - **Send the rest now (1 a minute):** one click sends all of today's remaining emails about one a minute instead of
-  spreading them over the day (still within each inbox's daily limit, 9:00 to 22:00 on weekdays). It goes back to
+  spreading them over the day (still within each inbox's daily limit, 8:00 to 23:00). It goes back to
   normal the next day.
+- **Your work, inside the email:** add screenshots of 3 or 4 websites you've built (drag them onto the dashboard or
+  press Add pictures). When someone says "send me your work", the reply drafted in Gmail Drafts has those pictures
+  right inside the email, so they see your work without clicking a link. Name each file the way you want it
+  captioned (`Restaurant website.png`). Big screenshots are made email sized for you, and they stay on your Mac in
+  `portfolio/`. Without pictures, replies use your portfolio link instead.
 - **Pause or resume** sending, **check replies now**, **start today's sending**, change your **WhatsApp number** or
   **portfolio link**, set your **prices** (website, and the care and SEO plan you mention in replies), and read
   **today's report**, all from the same page.
@@ -60,9 +74,9 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
 ## Your part
 
 - Drop lead files into the dashboard and answer the people who reply.
-- Keep the Mac on, plugged in and awake 9:00 to 22:00 on weekdays (you can use it as normal). If it sleeps, sending
+- Keep the Mac on, plugged in and awake 8:00 to 23:00 (you can use it as normal). If it sleeps, sending
   pauses, and when it wakes the rest of the day's emails are spread over the time that's left. Whatever doesn't
-  fit before 22:00 goes first the next weekday. Leads you add during the day go out the same day.
+  fit before 23:00 goes first the next day. Leads you add during the day go out the same day.
 - If the dashboard ever says **Sending is paused**, read why, fix it, then press **Resume sending**.
 
 ## What happens by itself
@@ -70,9 +84,9 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
 | When | What |
 |---|---|
 | Always | The dashboard at http://localhost:8321 (it starts when you log in) |
-| Once a day, evenings or weekends | Updates itself to the latest version, if its tests pass |
-| Every hour | New lead files are imported, cleaned and segmented. Replies are checked (All Mail and Spam), sequences stop for anyone who replied, answers are drafted into Gmail Drafts, the report is updated, and you get a notification for interested people |
-| Mon to Fri 9:00 to 22:00 Dubai time | The day's emails go out one at a time, spread over the day (busiest 10 to 12 and 1 to 3, about three quarters out by 18:00), inboxes taking turns, follow ups first. The plan is refreshed every 15 minutes, so new leads join the same day |
+| Once a day, when no emails are going out | Updates itself to the latest version, if its tests pass |
+| Every hour | New lead files are imported, cleaned and segmented. Replies are checked (All Mail and Spam), sequences stop for anyone who replied, answers are drafted into Gmail Drafts, people who said not now 60 days ago come back to check in, the report is updated, and you get a notification for interested people |
+| Every day 8:00 to 23:00 Dubai time | The day's emails go out one at a time, spread over the day (busiest 10 to 12 and 1 to 3, fewer early morning and late evening), inboxes taking turns, follow ups first. The plan is refreshed every 15 minutes, so new leads join the same day |
 | Every hour, sending hours | If there's more to send today and the sender isn't running (say you added leads after it finished), it starts it |
 | Every hour, 9:00 to 21:00 | Warm up: your inboxes swap a few normal emails, open them, rescue any from Spam, reply, and file them in a "RizcoReach Warmup" folder |
 | Every send | SPF and DKIM must pass, the email must pass the style checks, and the inbox's daily limit must have room |
@@ -94,12 +108,12 @@ Writes today's report now (it also updates every hour by itself).
 | Command | What it does |
 |---|---|
 | `rizco dashboard` | opens the dashboard (and puts its icon on your Desktop) |
-| `rizco add-inbox` | adds another sending inbox (brand new ones warm up for 14 days first) |
+| `rizco add-inbox` | adds another sending inbox with an App Password (Connect with Google is on the dashboard) |
 | `rizco leads` | opens the folder where you drop lead files |
 | `rizco reports` | opens the folder with the daily reports |
 | `rizco status` | limits, queue, pause state at a glance |
 | `rizco send --dry-run` | shows exactly what the next send would email, sends nothing |
-| `rizco preview` | every segment with 3 sample emails each, plus the follow ups |
+| `rizco preview` | every segment with 3 sample emails each, plus all six follow ups |
 | `rizco replies` | checks replies now instead of waiting for the hour |
 | `rizco resume` | starts sending again after an automatic pause |
 | `rizco mark their@email.com handled` | you answered them on WhatsApp instead of email |
@@ -124,21 +138,39 @@ Writes today's report now (it also updates every hour by itself).
   bring you a lot more enquiries"). It never claims anything it didn't see.
 - **Skip:** a good modern website, or a site that blocks automated visits (it can't check, so it doesn't guess).
 
-The import also trims spaces, lowercases emails, drops duplicates (including two addresses at one company and
-anyone imported before), drops anyone in `suppression.csv` or marked Replied, Meeting booked, Won, Not
-interested or Skip in Lead Hunter, and checks every email's syntax and MX records. Each imported file moves to
-`leads/processed/` with a `.rejected.csv` saying why each skipped row was skipped.
+The import also drops duplicates (including two addresses at one company and anyone imported before), drops
+anyone in `suppression.csv` or marked Replied, Meeting booked, Won, Not interested or Skip in Lead Hunter, and
+checks every email address so it can't bounce (`outreach/emailcheck.py`):
+
+- **Tidies** what scraped lists get wrong: `mailto:`, spaces, brackets, `info [at] shop [dot] com`, web page
+  leftovers like `u003e` or `%20`, invisible characters, several addresses in one cell.
+- **Fixes typos** that can only mean one thing: `gmial.com`, `gamil.com`, `gmail.co`, `hotmial.com`, `yahooo.com`,
+  `outlok.com`, `shop.con`. The dashboard and the import summary list what was fixed.
+- **Leaves out** broken formats, placeholders (`name@domain.com`, `test@`), no reply and system addresses, image
+  file names (`logo@2x.png`), website platform and app addresses (Wix, Sentry, Facebook, Talabat and the like),
+  `info@gmail.com` style addresses (somebody's personal inbox, not the business), and domains with no MX records
+  (they can't receive email).
+- Leads imported before a check was added are checked again right before their first email.
+
+Each imported file moves to `leads/processed/` with a `.rejected.csv` saying why each skipped row was skipped.
 
 Columns are matched by name (`Company`, `E-mail`, `Mobile`, `Location`, and so on). Useful ones: business_name,
 email (both needed), first_name, website, instagram, phone, niche, area, source, notes, segment (forces A, B, C or SKIP).
+Lead Hunter's cold email file has the segment column, so its leads go in exactly as Lead Hunter judged them: its
+website check is not done twice. What can still leave a lead out: an address on the never-email list, one already
+imported, or an email domain that cannot receive email at all (it would only bounce).
 There is an empty template in `leads/sample/lead-template.csv`.
 
 ### The rules it always follows
 
-- **50 a day per inbox**, follow ups included (your choice; change it under Controls on the dashboard, 1 to 100).
-  More a day means more inboxes: leads are shared between the inboxes that send their campaign.
-- **Brand new inboxes** only warm up for their first 14 days, then send their full daily amount. Every inbox keeps
-  a little warm up going (about 4 a day) once there are two or more.
+- **Up to 500 a day per inbox**, follow ups included: in practice whatever is queued for the day goes out. 500 is
+  Gmail's own limit for a personal account (above it Gmail stops the account sending for a day). Lower it under
+  Controls on the dashboard if you want (1 to 500). Leads are shared between the inboxes that send their campaign.
+- **Brand new inboxes** send from day 1, a few at first, rising by themselves: 5 a day in week 1, 12 in week 2, 25
+  in week 3, then up to 40 a day (a new free Gmail stays at 40 at most; more gets new accounts suspended). They warm
+  up hardest in their first 14 days, and every inbox keeps a little warm up going (about 4 a day) once there are two.
+- **Each inbox looks after itself.** 3 bounces in a day, a reply that mentions spam, or its mail server refusing the
+  login or our emails pauses only that inbox (the dashboard shows why, with a Resume button). The others carry on.
 - **Two campaigns.** Website: segments A new business, B no website, C outdated website, at the website price
   (749 AED unless you change it), nothing upfront, paid once they're happy with it. Every email also says "We also
   offer SEO and management. That includes Google Maps updates, edits, fixes and any changes you need" without a
@@ -147,35 +179,60 @@ There is an empty template in `leads/sample/lead-template.csv`.
   at the end from you ("Want me to send you a few examples?"). Meta ads: N (Lead Hunter
   found no Meta ads, and the email says so), G (not checked, so the email makes no claim), and businesses already
   running ads are skipped. Each inbox sends Website, Meta ads or both.
-- **Meta ads emails sell the system:** most agencies forward every form fill (job seekers, suppliers and all), your
-  team messages each enquiry on WhatsApp first and only passes on the genuine ones. The offer depends on the
-  business: home improvement (interior design, fit out, renovation, landscaping and similar, see `HOME_IMPROVEMENT`
-  in `outreach/templates.py`) get "one flat monthly rate and no big setup fee", everyone else gets "nothing upfront,
-  you only pay once you've had your first genuine lead".
-- **Monday to Friday only, Dubai time:** spread from 9:00 to 21:45, never two emails from one inbox within 3
-  minutes or two from any inbox within a minute. Follow ups first, then new leads (new businesses first, since
+- **Meta ads emails sell the appointment setters:** most agencies pass on every form fill, your appointment setters
+  call or WhatsApp every enquiry first to check they're genuine and interested, and only qualified people reach the
+  business. The price is a one time setup fee, then a monthly fee: `ADS_SETUP_PRICE` and `ADS_MONTHLY_PRICE` in
+  `.env` (850 AED each unless you change them). Version A of the first email states it, version B doesn't.
+- **Every day, Dubai time:** spread from 8:00 to 22:45, never two emails from one inbox within a
+  minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).
-- **Sequence:** day 0, day 3 follow up, day 7 follow up, then stop. Follow ups reply in the same thread. Any real
-  reply, bounce or opt out stops that lead. Out of office replies push the next email to the day after they're back.
-- **Copy:** plain text, no images, no tracking, no links in the first email (follow up 1 carries your portfolio
-  link), first emails under 80 words, no dashes or semicolons, ends with the
-  opt out line. All wording lives in `outreach/templates.py`.
+- **Sequence:** the first email, then six follow ups on day 3, 7, 14, 30, 60 and 90, every one in the same thread
+  and each from a different angle: the examples, a free homepage preview, why a website matters, a quick yes or
+  not yet, the offer again, and a friendly last email that leaves the door open. Any real reply, bounce or opt out
+  stops that lead. Out of office replies push the next email to the day after they're back. Follow ups go out
+  before new leads, so as more people are in the sequence fewer new businesses fit in a day: the dashboard says
+  when follow ups fill most of a day, which is the moment to add an inbox.
+- **Not now:** someone who replies "not now" or "not yet" comes back on your Reply to these list 60 days later,
+  with a check in drafted for you. You send it yourself.
+- **Copy:** plain text, no images, no tracking, no links in any cold email (people don't click links from someone
+  they don't know: follow up 1 offers to send your work, and the reply has your pictures inside), first emails
+  under 80 words, no dashes or semicolons, ends with the opt out line. All wording lives in `outreach/templates.py`.
 - **A/B test:** half of each segment gets version A (with the price line), half version B (without). After 100 sends
   each, the report names the winner and suggests the next test.
-- **Automatic pause** (until `rizco resume`): bounces over 3% of a day's emails, a reply that mentions spam or
-  reporting, or Gmail refusing our mail or login. At 50 a day, 2 bounces in a day is already 4%.
+- **Automatic pause** (until you press **Resume sending** on the dashboard, or `rizco resume`): 3 bounces in one
+  day (`BOUNCE_PAUSE_AT` in `.env`), a reply that mentions spam or reporting, or Gmail refusing our mail or login.
+  One or two bounces carry on. After you resume, it counts 3 more before pausing again.
 - **suppression.csv:** everyone who said no, every hard bounce, anyone you add. Never emailed again.
 - **Never:** demo sites called client work, made up clients or numbers, or a reply sent for you.
 
 ### About sending from free @gmail.com addresses
 
 Cold email from a free Gmail is a high spam risk: filters trust personal addresses less for this, and a few spam
-reports can get the account limited. You chose 50 a day per inbox, which is more than most cold email guides
-advise for a free account (they say 20 to 30). Google's rules for free Gmail also don't allow bulk unsolicited
+reports can get the account limited. You chose to send everything that is queued (up to Gmail's 500 a day), which
+is far more than most cold email guides advise for a free account (they say 20 to 30). Google's rules for free Gmail also don't allow bulk unsolicited
 email or using several accounts to get around sending limits, so the more you send and the more free accounts you
 add, the bigger the chance one gets suspended. The automatic pauses are your safety net. Watch the warm up "landed
 in Spam" numbers on the dashboard, give each account its own recovery details, and keep things you can't lose
 (like your portfolio folder) out of them.
+
+### Connect with Google (one time setup, about 10 minutes)
+
+New Gmail accounts often can't make an App Password, so inboxes sign in with Google instead, the way mail apps do.
+For that you make your own free Google Cloud app once; the dashboard shows these steps under Add an inbox:
+
+1. console.cloud.google.com, signed in as your main Gmail: make a project called RizcoReach Mail.
+2. Google Auth Platform > Get started: app name RizcoReach Mail, your email, Audience **External**, Create.
+3. Data access > Add or remove scopes: paste `https://mail.google.com/` under Manually add scopes, Add to table,
+   Update, Save.
+4. Audience > **Publish app** (In production). If it stays in Testing, Google signs your inboxes out every 7 days.
+5. Clients > Create client > **Desktop app**, name RizcoReach, Create. Paste the client id and secret on the
+   dashboard and press Save (they go in `.env` as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`).
+
+Then each new inbox is one click: Connect with Google, pick the account, Allow. Google shows "Google hasn't verified
+this app": it's your own app, press Advanced, then Go to RizcoReach Mail. Its sign in is saved in `.env` as
+`INBOXn_REFRESH_TOKEN` (like a password, only on your Mac). If Google ever signs an inbox out (you changed its
+password, or removed the app's access), that inbox pauses and says so: press Connect with Google again for it.
+An unverified app can be used by up to 100 Google accounts, far more than you need.
 
 The cheap way past this: a separate domain only for outreach (about $10 a year, not rizcoreach.ae, so your main
 domain is never at risk) with Zoho Mail Lite inboxes (about $1 an inbox a month; the free Zoho plan has no

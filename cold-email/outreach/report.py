@@ -13,8 +13,8 @@ from .classify import LABELS
 from .config import Settings
 
 SEGMENT_NAMES = {"A": "A new business", "B": "B no website", "C": "C outdated website",
-                 "N": "Meta ads: none running", "G": "Meta ads: general", "SKIP": "Skip"}
-SEGMENTS = ("A", "B", "C", "N", "G")
+                 "N": "Meta ads: none running", "G": "Meta ads: general", "K": "Elheen: bookings", "SKIP": "Skip"}
+SEGMENTS = ("A", "B", "C", "N", "G", "K")
 HUMAN = ("interested", "question", "not_now", "opt_out", "other")
 
 
@@ -140,11 +140,11 @@ def build(con, settings: Settings, weekly: Optional[bool] = None) -> str:
         w = warmup.summary(con, inbox.key)
         warm = "%d sent, %d of %d landed in Spam" % (w["sent"], w["spam"], w["checked"]) if w["sent"] else (
             "starts once you have 2 inboxes" if len(settings.inboxes) < 2 else "none yet")
-        status = "warming up, no cold email yet" if lim.get("warming") else "week %d" % lim["week"]
+        status = lim["why"] if lim.get("warming") else "week %d" % lim["week"]
         L.append("| %s | %d | %d (%s) | %d | %s |" % (inbox.email, lim["sent"], lim["cap"], status, week, warm))
     f = schedule.forecast(con, settings.inboxes)
     goals = ", ".join("%d a day: %s" % (t, clock.nice(d) if hasattr(d, "day") else d) for t, d in f["reach"].items())
-    L += ["", "Together: up to %d a day on the next weekday. %s. Add an inbox with `rizco add-inbox`." % (f["today"], goals)]
+    L += ["", "Together: up to %d a day on the next sending day. %s. Add an inbox with `rizco add-inbox`." % (f["today"], goals)]
     spammy = [i.email for i in settings.inboxes if warmup.summary(con, i.key)["checked"] >= 10
               and warmup.summary(con, i.key)["spam"] / warmup.summary(con, i.key)["checked"] > 0.2]
     if spammy:
@@ -205,7 +205,7 @@ def build(con, settings: Settings, weekly: Optional[bool] = None) -> str:
     # 5. Not now, bounces, opt outs
     later = _rows(con, "SELECT * FROM leads WHERE reply_class='not_now' AND outcome IS NULL ORDER BY replied_at DESC LIMIT 30")
     if later:
-        L += ["## Said not now (worth a message in a month or two)", ""]
+        L += ["## Said not now (each comes back on your dashboard to check in 60 days after they replied)", ""]
         L += ["- %s, %s, replied %s" % (l["business"], l["email"], (l["replied_at"] or "")[:10]) for l in later]
         L.append("")
     gone = _rows(con, "SELECT * FROM leads WHERE status IN ('bounced','opted_out') AND substr(COALESCE(replied_at, last_sent_at),1,10)>=? "
@@ -218,7 +218,7 @@ def build(con, settings: Settings, weekly: Optional[bool] = None) -> str:
     # 6. Queue
     q = {r["segment"]: r["n"] for r in _rows(con, "SELECT segment, COUNT(*) AS n FROM leads WHERE status='queued' GROUP BY segment")}
     active = con.execute("SELECT COUNT(*) FROM leads WHERE status='active'").fetchone()[0]
-    nxt = clock.next_weekday(today + timedelta(days=1))
+    nxt = schedule.next_send_day(today + timedelta(days=1))
     due = con.execute("SELECT COUNT(*) FROM leads WHERE status='active' AND next_due<=?", (nxt.isoformat(),)).fetchone()[0]
     L += ["## Queue", "",
           "- New leads waiting: %d (A %d, B %d, C %d)" % (sum(q.values()), q.get("A", 0), q.get("B", 0), q.get("C", 0)),
