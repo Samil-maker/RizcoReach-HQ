@@ -186,7 +186,7 @@ export function buildEmail(kind: MailKind, inv: Invoice, ctx: MailContext): { su
   <tr><td style="padding:0 6px 18px;">
     <table role="presentation" cellpadding="0" cellspacing="0"><tr>
       <td style="vertical-align:middle;"><img src="${esc(ctx.site)}/pay-assets/avatar.png" width="40" height="40" alt="" style="display:block;border:0;border-radius:50%;"></td>
-      <td style="vertical-align:middle;padding-left:11px;${font}font-size:13px;font-weight:700;letter-spacing:2.4px;color:#0a0a0a;">RIZCOREACH<span style="font-weight:400;color:#8a8a8a;letter-spacing:1px;">.AE</span></td>
+      <td style="vertical-align:middle;padding-left:11px;"><img src="${esc(ctx.site)}/brand/wordmark-dark.png" width="139" height="14" alt="RIZCOREACH.AE" style="display:block;border:0;"></td>
     </tr></table>
   </td></tr>
   <tr><td style="background:#ffffff;border-radius:24px;padding:30px 28px 28px;">

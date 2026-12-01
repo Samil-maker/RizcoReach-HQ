@@ -59,6 +59,7 @@ export async function renderInvoicePdf(inv: Invoice, ctx: PdfContext): Promise<U
   doc.registerFontkit(fontkit as unknown as Parameters<typeof doc.registerFontkit>[0]);
   const [regular, semibold, wide] = await Promise.all([doc.embedFont(bytes(assets.regular), { subset: true }), doc.embedFont(bytes(assets.semibold), { subset: true }), doc.embedFont(bytes(assets.wide), { subset: true })]);
   const mark = await doc.embedPng(bytes(assets.mark));
+  const wordmark = await doc.embedPng(bytes(assets.wordmark));
   const banner = await doc.embedJpg(bytes(assets.banner));
 
   const biz = ctx.settings.business;
@@ -179,8 +180,8 @@ export async function renderInvoicePdf(inv: Invoice, ctx: PdfContext): Promise<U
   newPage(true);
   page.drawCircle({ x: M + 17, y: top(y + 17), size: 17, color: INK });
   page.drawImage(mark, { x: M + 7, y: top(y + 27), width: 20, height: 20 });
-  const wordW = put('RIZCOREACH', M + 44, y + 21, { font: semibold, size: 10, spacing: 2.1 });
-  put('.AE', M + 44 + wordW + 2.4, y + 21, { size: 10, color: GREY, spacing: 0.8 });
+  const wordH = 11;
+  page.drawImage(wordmark, { x: M + 44, y: top(y + 17 + wordH / 2), width: (wordmark.width / wordmark.height) * wordH, height: wordH });
   put(title.toUpperCase(), M + CW, y + 20, { font: wide, size: 22, align: 'right' });
   put(inv.number, M + CW, y + 35, { size: 10, color: GREY, align: 'right' });
   y += 52;
