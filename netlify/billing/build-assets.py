@@ -50,8 +50,9 @@ def png(im):
 
 assets = {name: cut(name, *axes) for name, axes in CUTS.items()}
 
-# The white logo mark (drawn on a black circle in the PDF).
+# The logo mark (drawn on a black circle in the PDF) and the dark wordmark beside it.
 assets['mark'] = png(Image.open(ROOT / 'public/brand/mark-160.png').convert('RGBA'))
+assets['wordmark'] = png(Image.open(ROOT / 'public/brand/wordmark-dark.png').convert('RGBA'))
 
 # A wide strip of the payment page's chrome banner.
 banner = Image.open(ROOT / 'public/pay-assets/banner.webp').convert('RGB')
@@ -64,7 +65,7 @@ assets['banner'] = jpeg(banner.crop((0, top, w, top + strip_h)).resize((1100, ro
 size = 192
 avatar = Image.new('RGBA', (size * 2, size * 2), (0, 0, 0, 0))
 ImageDraw.Draw(avatar).ellipse((0, 0, size * 2 - 1, size * 2 - 1), fill=(10, 10, 10, 255))
-mark = Image.open(ROOT / 'public/brand/mark-160.png').convert('RGBA').resize((size, size), Image.LANCZOS)
+mark = Image.open(ROOT / 'public/brand/mark-512.png').convert('RGBA').resize((size, size), Image.LANCZOS)
 avatar.alpha_composite(mark, (size // 2, size // 2))
 avatar.resize((size, size), Image.LANCZOS).save(ROOT / 'public/pay-assets/avatar.png', optimize=True)
 

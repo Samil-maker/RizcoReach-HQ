@@ -1,6 +1,10 @@
 [build]
   command = "npm run build"
   publish = "dist"
+  # Each live deploy uses Netlify credits, so skip it when a commit only touches what the website doesn't use:
+  # the Lead Hunter extension, the cold email scripts and Markdown files. Exit 0 skips; anything else builds,
+  # including builds without a cache (where both refs are the same) and any git error.
+  ignore = "[ \"$CACHED_COMMIT_REF\" != \"$COMMIT_REF\" ] && git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ':(exclude)lead-hunter' ':(exclude)cold-email' ':(exclude)*.md'"
 
 [build.environment]
   NODE_VERSION = "22"

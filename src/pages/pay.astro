@@ -40,8 +40,8 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
     <div class="pay-page">
       <header class="pay-bar pay-wrap">
         <a href="/" class="pay-logo" aria-label="RizcoReach home">
-          <img src="/brand/mark-80.webp" srcset="/brand/mark-80.webp 1x, /brand/mark-160.webp 2x" alt="" width="34" height="34" />
-          <span class="pay-logo__word">RIZCOREACH<span>.AE</span></span>
+          <img class="pay-logo__mark" src="/brand/mark-80.webp" srcset="/brand/mark-80.webp 1x, /brand/mark-160.webp 2x" alt="" width="34" height="34" />
+          <img class="pay-logo__word" src="/brand/wordmark-dark.webp" alt="" width="128" height="13" />
         </a>
         <a class="pay-help" href={wa} data-wa><Icon name="whatsapp" size={16} />Need help?</a>
       </header>
@@ -432,22 +432,15 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
     align-items: center;
     gap: 9px;
   }
-  .pay-logo img {
+  .pay-logo__mark {
     width: 34px;
     height: 34px;
     filter: invert(1);
   }
-  /* Same lockup as the site nav (Nav.astro) */
+  /* The logo's wordmark, dark version for the light page (public/brand/wordmark-dark.webp). */
   .pay-logo__word {
-    font-family: 'Geist Variable', sans-serif;
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: 0.2em;
-  }
-  .pay-logo__word span {
-    font-weight: 300;
-    opacity: 0.5;
-    letter-spacing: 0.08em;
+    width: auto;
+    height: 13px;
   }
   .pay-help {
     display: inline-flex;
