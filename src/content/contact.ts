@@ -40,7 +40,7 @@ const en = {
   whatsapp: 'WhatsApp',
   call: 'Call',
   visit: 'Studio',
-  address: 'Latifa Tower, Sheikh Zayed Road, Dubai',
+  address: 'Dubai, United Arab Emirates',
   response: 'We reply within 24 hours',
   nextTitle: 'What happens next',
   next: [
@@ -113,7 +113,7 @@ const ar: typeof en = {
   whatsapp: 'واتساب',
   call: 'اتصال',
   visit: 'الاستوديو',
-  address: 'برج لطيفة، شارع الشيخ زايد، دبي',
+  address: 'دبي، الإمارات العربية المتحدة',
   response: 'نردّ خلال 24 ساعة',
   nextTitle: 'ماذا يحدث بعد ذلك',
   next: [

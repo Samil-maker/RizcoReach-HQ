@@ -13,7 +13,6 @@ export const SITE = {
   instagramHandle: '@tryrizcoreach',
   facebook: 'https://www.facebook.com/rizcoreach',
   address: {
-    street: 'Latifa Tower, Sheikh Zayed Road',
     city: 'Dubai',
     country: 'AE',
   },
