@@ -78,10 +78,17 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
           <div data-view="invoice" class="pay-view" hidden>
             <dl class="pay-rows">
               <div><dt>Billed to</dt><dd data-f="client"></dd></div>
-              <div data-row="description"><dt>For</dt><dd data-f="description"></dd></div>
+              <div><dt>Invoice</dt><dd data-f="number"></dd></div>
               <div><dt>Issued</dt><dd data-f="created"></dd></div>
-              <div class="pay-total"><dt>Amount due</dt><dd>AED <span data-f="amount"></span></dd></div>
+              <div><dt>Due</dt><dd data-f="due"></dd></div>
             </dl>
+            <dl class="pay-rows pay-lines" data-lines></dl>
+            <dl class="pay-rows">
+              <div data-row="fee"><dt>Invoice total</dt><dd>AED <span data-f="subtotal"></span></dd></div>
+              <div data-row="fee"><dt>Online payment fee</dt><dd>AED <span data-f="fee"></span></dd></div>
+              <div class="pay-total"><dt data-f="total-label">Amount due</dt><dd>AED <span data-f="total"></span></dd></div>
+            </dl>
+            <p class="pay-notes" data-f="notes"></p>
 
             <div class="pay-co">
               <h2 class="pay-co__title"><Icon name="lock" size={17} stroke={1.9} />Secure checkout with Ziina</h2>
@@ -95,6 +102,7 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
               </ul>
               <p class="pay-partner">Ziina is our payment partner, licensed by the Central Bank of the UAE. Your card details go to Ziina, never to RizcoReach.</p>
               <p class="pay-fine">You'll come back here for your receipt after paying.</p>
+              <a class="pay-pdf" href="#" data-pdf target="_blank" rel="noopener">Download invoice (PDF)</a>
             </div>
           </div>
 
@@ -108,7 +116,7 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
           <div data-view="paid" class="pay-view" hidden>
             <p class="pay-paid"><span class="pay-paid__tick" aria-hidden="true"><Icon name="check" size={13} stroke={2.8} /></span>Paid</p>
             <dl class="pay-rows">
-              <div class="pay-total"><dt>Amount paid</dt><dd>AED <span data-f="amount"></span></dd></div>
+              <div class="pay-total"><dt>Amount paid</dt><dd>AED <span data-f="paid-amount"></span></dd></div>
               <div><dt>Invoice</dt><dd data-f="number"></dd></div>
               <div><dt>Billed to</dt><dd data-f="client"></dd></div>
               <div data-row="description"><dt>For</dt><dd data-f="description"></dd></div>
@@ -119,7 +127,7 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
             </dl>
             <p class="pay-testnote" data-paid-test hidden>Test payment: no money was charged.</p>
             <p class="pay-thanks">Thank you. This is your receipt.</p>
-            <Btn label="Save receipt as PDF" icon="download" class="pay-btn pay-btn--soft" data-print />
+            <Btn href="#" label="Download receipt (PDF)" icon="download" class="pay-btn pay-btn--soft" target="_blank" rel="noopener" data-pdf />
           </div>
 
           <!-- Cancelled invoice / bad link / server trouble -->
@@ -165,12 +173,22 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
     cardLast4: string;
     testMode: boolean;
     payable: boolean;
+    items: { description: string; qty: number; rate: number; amount: number }[];
+    notes: string;
+    onlineFee: number;
+    payTotal: number;
+    issuedOn: string;
+    dueOn: string;
+    overdue: boolean;
+    paidAmount: number;
   }
 
   const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
-  const $$ = (sel: string) => Array.from(document.querySelectorAll<HTMLElement>(sel));
+  const $$ = <T extends HTMLElement = HTMLElement>(sel: string) => Array.from(document.querySelectorAll<T>(sel));
   const token = decodeURIComponent(location.pathname.replace(/^\/pay\/?/, '').split('/')[0] || '');
   const ret = new URLSearchParams(location.search).get('r');
+  // The owner's own "Open" button adds preview=1, so it doesn't count as the client opening the invoice.
+  const preview = new URLSearchParams(location.search).get('preview') === '1';
   const api = `/api/pay/${encodeURIComponent(token)}`;
 
   // "Pay RizcoReach.AE" is the heading on Ziina's own checkout, so the two pages read the same.
@@ -188,6 +206,9 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
 
   let amountText = '';
   const money = (fils: number) => (fils / 100).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
+  /** "2026-11-18" -> "18 November 2026". */
+  const day = (d: string) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '');
   const dubai = (ms: number, withTime = false) =>
     new Date(ms).toLocaleString('en-GB', {
       timeZone: 'Asia/Dubai',
@@ -218,12 +239,30 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
   function fill(inv: PublicInvoice) {
     const set = (f: string, v: string) => $$(`[data-f="${f}"]`).forEach((el) => (el.textContent = v));
     const viaZiina = !!inv.reference && inv.reference !== 'manual';
-    amountText = `AED ${money(inv.amount)}`;
+    const paid = inv.paidAmount || inv.amount;
+    amountText = `AED ${money(inv.status === 'paid' ? paid : inv.payTotal)}`;
     set('number', inv.number);
     set('client', inv.client);
     set('description', inv.description);
-    set('amount', money(inv.amount));
-    set('created', dubai(inv.createdAt));
+    set('paid-amount', money(paid));
+    set('subtotal', money(inv.amount));
+    set('fee', money(inv.onlineFee));
+    set('total', money(inv.payTotal));
+    set('total-label', inv.onlineFee ? 'To pay online' : 'Amount due');
+    set('notes', inv.notes);
+    set('created', day(inv.issuedOn));
+    set('due', inv.dueOn ? `${day(inv.dueOn)}${inv.overdue ? ' (overdue)' : ''}` : 'On receipt');
+    $$('[data-f="due"]').forEach((el) => el.classList.toggle('is-late', inv.overdue));
+    $$('[data-row="fee"]').forEach((el) => (el.hidden = !inv.onlineFee));
+    $$('[data-f="notes"]').forEach((el) => (el.hidden = !inv.notes));
+    // Each line: its description, with "2 × AED 249.00" under it when the quantity isn't 1.
+    $('[data-lines]').innerHTML = inv.items
+      .map(
+        (i) =>
+          `<div><dt>${esc(i.description || 'Services')}${i.qty !== 1 ? `<small>${i.qty} × AED ${money(i.rate)}</small>` : ''}</dt><dd>${money(i.amount)}</dd></div>`,
+      )
+      .join('');
+    $$<HTMLAnchorElement>('[data-pdf]').forEach((a) => (a.href = `${api}/pdf`));
     set('paid', inv.paidAt ? dubai(inv.paidAt, true) : '');
     set('card', inv.cardLast4 ? `${inv.cardBrand ? inv.cardBrand.charAt(0) + inv.cardBrand.slice(1).toLowerCase() : 'Card'} ending ${inv.cardLast4}` : '');
     set('reference', viaZiina ? inv.reference : '');
@@ -286,7 +325,7 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
 
   async function start() {
     if (!token) return show('missing');
-    const { ok, status, data } = await getJSON(api).catch(() => ({ ok: false, status: 0, data: {} as Record<string, unknown> }));
+    const { ok, status, data } = await getJSON(preview ? `${api}?preview=1` : api).catch(() => ({ ok: false, status: 0, data: {} as Record<string, unknown> }));
     if (!ok || !data.invoice) return show(status === 404 ? 'missing' : 'error');
     const inv = data.invoice as PublicInvoice;
     if (inv.status === 'unpaid' && ret === 'success') {
@@ -330,8 +369,6 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
 
   // Coming back with the browser's back button from Ziina restores this page from cache, still busy.
   window.addEventListener('pageshow', (e) => e.persisted && busy(false));
-
-  $('[data-print]').addEventListener('click', () => window.print());
 
   show('loading');
   start();
@@ -596,6 +633,52 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
   .pay-ref {
     font-size: var(--fs-xs);
     font-variant-numeric: tabular-nums;
+  }
+  /* Invoice lines, then the totals, as one table. */
+  .pay-lines,
+  .pay-lines + .pay-rows {
+    margin-top: -10px;
+  }
+  .pay-lines {
+    border-top: 1px solid var(--line);
+  }
+  .pay-rows.pay-lines > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-top: 12px;
+  }
+  .pay-lines dt {
+    color: var(--fg);
+  }
+  .pay-lines dt small {
+    display: block;
+    margin-top: 2px;
+    color: var(--fg-3);
+    font-size: var(--fs-xs);
+  }
+  .pay-lines dd {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .pay-rows dd.is-late {
+    color: #b3261e;
+    font-weight: 600;
+  }
+  .pay-notes {
+    margin-top: -8px;
+    color: var(--fg-3);
+    font-size: var(--fs-xs);
+    white-space: pre-line;
+  }
+  .pay-pdf {
+    justify-self: center;
+    color: var(--fg-2);
+    font-size: var(--fs-xs);
+    text-decoration: underline;
+    text-decoration-color: var(--line-2);
+    text-underline-offset: 3px;
+  }
+  .pay-pdf:hover {
+    color: var(--fg);
   }
 
   .pay-co {
