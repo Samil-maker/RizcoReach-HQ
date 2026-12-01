@@ -1,8 +1,7 @@
-import { randomBytes } from 'node:crypto';
-
 /**
- * Billing model shared by the pay function, the invoice PDF and the emails:
- * types, money and date helpers, fee recovery, and recurring schedules. No network or storage here.
+ * Billing model shared by the pay function, the invoice PDF, the emails and the /invoices page:
+ * types, money and date helpers, fee recovery, and recurring schedules. No network, storage or
+ * Node-only code here, so the page can import the same fee maths the server uses.
  *
  * All money is in fils (AED 425 = 42500). All calendar days are Dubai days written YYYY-MM-DD.
  */
@@ -146,6 +145,12 @@ const DAY = 86_400_000;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /* ------------------------------------------------------------------ basics */
+/** Random bytes as hex (ids) or URL-safe base64 (the secret in a payment link). */
+function random(bytes: number, as: 'hex' | 'base64url'): string {
+  const buf = crypto.getRandomValues(new Uint8Array(bytes));
+  if (as === 'hex') return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('');
+  return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 /** Like `str` but keeps line breaks (addresses, notes, bank details). */
@@ -422,8 +427,8 @@ export function createInvoice(doc: Doc, raw: unknown, now: number): Invoice | st
   const wa = str(raw.clientWa, 30).replace(/\D/g, '');
   const inv: Invoice = {
     ...normalizeInvoice({}),
-    id: `inv_${randomBytes(8).toString('hex')}`,
-    token: randomBytes(18).toString('base64url'),
+    id: `inv_${random(8, 'hex')}`,
+    token: random(18, 'base64url'),
     number,
     client,
     clientEmail,
@@ -500,7 +505,7 @@ export function savePlan(doc: Doc, raw: unknown, now: number): Plan | string {
   if (!existing && raw.nextOn < dubaiDay(now)) return 'date_in_past';
   if (!existing && doc.plans.length >= MAX_PLANS) return 'too_many_plans';
   const plan: Plan = {
-    ...(existing ?? normalizePlan({ id: `plan_${randomBytes(8).toString('hex')}`, createdAt: now })),
+    ...(existing ?? normalizePlan({ id: `plan_${random(8, 'hex')}`, createdAt: now })),
     client,
     clientEmail,
     clientWa: wa.startsWith('0') ? `971${wa.slice(1)}` : wa,

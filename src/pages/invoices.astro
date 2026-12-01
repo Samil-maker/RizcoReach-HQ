@@ -1,0 +1,1220 @@
+---
+/**
+ * Private invoices page (/invoices): create and send invoices, recurring plans, payment tracking and settings.
+ * Opens with INVOICE_ADMIN_KEY (or LEAD_DESK_KEY). Logic: src/scripts/invoices.ts. API: /api/pay (netlify/functions/pay.mts).
+ * Same light look as the client payment page (src/pages/pay.astro).
+ */
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/geist';
+---
+
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#f3f3f3" />
+    <title>Invoices | RizcoReach</title>
+    <link rel="icon" type="image/png" href="/favicon-48.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body class="inv">
+    <!-- Key screen -->
+    <section class="pair" data-pair hidden>
+      <form class="card pair__card" data-form="pair">
+        <span class="avatar" aria-hidden="true"><img src="/brand/mark-80.webp" alt="" width="26" height="26" /></span>
+        <h1>Invoices</h1>
+        <p class="muted">Enter your key to open this page. It is your <b>LEAD_DESK_KEY</b> from Netlify (or <b>INVOICE_ADMIN_KEY</b> if you set a separate one).</p>
+        <input type="text" name="username" value="Invoices" autocomplete="username" hidden />
+        <label class="field"><span>Key</span><input type="password" name="key" autocomplete="current-password" required /></label>
+        <button class="btn btn--primary btn--lg">Open</button>
+        <p class="err" data-pair-error role="alert"></p>
+      </form>
+    </section>
+
+    <div class="app" data-app hidden>
+      <header class="top">
+        <div class="wrap top__row">
+          <a class="logo" href="/invoices" aria-label="Invoices">
+            <span class="avatar avatar--sm" aria-hidden="true"><img src="/brand/mark-80.webp" alt="" width="18" height="18" /></span>
+            <span class="logo__word">INVOICES</span>
+          </a>
+          <div class="top__actions">
+            <button type="button" class="btn btn--icon" data-act="sync" aria-label="Check for new payments" title="Check for new payments">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8" /><path d="M21 3v5h-5" /></svg>
+            </button>
+            <button type="button" class="btn btn--primary" data-act="new">New invoice</button>
+          </div>
+        </div>
+        <nav class="wrap tabs" aria-label="Sections">
+          <button type="button" class="tab" data-tab-btn="invoices" aria-current="page">Invoices</button>
+          <button type="button" class="tab" data-tab-btn="recurring">Recurring <span class="tab__n" data-count="recurring"></span></button>
+          <button type="button" class="tab" data-tab-btn="clients">Clients</button>
+          <button type="button" class="tab" data-tab-btn="settings">Settings</button>
+        </nav>
+      </header>
+
+      <main class="wrap main">
+        <div class="banners" data-banners></div>
+
+        <!-- Invoices -->
+        <section data-tab="invoices">
+          <div class="tiles" data-tiles></div>
+          <div class="toolbar">
+            <div class="chips" data-filters role="group" aria-label="Filter invoices"></div>
+            <div class="toolbar__right">
+              <input type="search" class="search" data-search placeholder="Search client or number" aria-label="Search invoices" />
+              <button type="button" class="btn btn--sm" data-act="csv">Export CSV</button>
+            </div>
+          </div>
+          <div class="list" data-list></div>
+        </section>
+
+        <!-- Recurring -->
+        <section data-tab="recurring" hidden>
+          <div class="section-head">
+            <div>
+              <h2>Recurring invoices</h2>
+              <p class="muted">Each plan creates a new invoice on its date, from 9:00 Dubai time, and can email it to the client for you. The client pays each one through its own Ziina link.</p>
+            </div>
+            <button type="button" class="btn btn--primary" data-act="new-plan">New recurring invoice</button>
+          </div>
+          <div class="list" data-plans></div>
+        </section>
+
+        <!-- Clients -->
+        <section data-tab="clients" hidden>
+          <div class="section-head">
+            <div>
+              <h2>Clients</h2>
+              <p class="muted">Everyone you have invoiced, with what they have paid and what is still open.</p>
+            </div>
+          </div>
+          <div class="card table-card" data-clients></div>
+        </section>
+
+        <!-- Settings -->
+        <section data-tab="settings" hidden>
+          <form class="settings" data-form="settings">
+            <div class="card">
+              <h2>Email</h2>
+              <div data-mail-status></div>
+            </div>
+
+            <div class="card">
+              <h2>Ziina fee</h2>
+              <p class="muted">Ziina keeps a fee from every payment. Choose who covers it on new invoices. You can change it per invoice.</p>
+              <label class="field"><span>Who covers the fee</span>
+                <select name="feeMode">
+                  <option value="included">The client: built into the price</option>
+                  <option value="line">The client: shown as a separate online payment fee</option>
+                  <option value="none">I do: the client pays the invoice amount only</option>
+                </select>
+              </label>
+              <div class="grid2">
+                <label class="field"><span>Fee percent</span><input name="feePercent" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Fixed fee (AED)</span><input name="feeFixed" inputmode="decimal" autocomplete="off" /></label>
+              </div>
+              <p class="hint" data-fee-example></p>
+              <p class="hint">Ziina publishes 2.6% + AED 1 for UAE cards, and more for international cards. Check your own rate in the Ziina app. Once payments come in, each invoice here shows the fee Ziina really took.</p>
+              <p class="hint">In the UAE, adding a separate surcharge for card payments has been restricted by consumer protection rules. Building the fee into your price avoids that. Check with Ziina or an adviser before using the separate fee line.</p>
+            </div>
+
+            <div class="card">
+              <h2>Invoice defaults</h2>
+              <label class="field"><span>Payment due after (days)</span><input name="dueDays" inputmode="numeric" autocomplete="off" /></label>
+              <label class="field"><span>Note printed on invoices</span><textarea name="notes" rows="2" maxlength="500"></textarea></label>
+            </div>
+
+            <div class="card">
+              <h2>Automatic emails</h2>
+              <label class="check"><input type="checkbox" name="receipts" /><span>Email the client a receipt when a payment is confirmed</span></label>
+              <label class="check"><input type="checkbox" name="notifyOwner" /><span>Email me when an invoice is paid</span></label>
+              <label class="check"><input type="checkbox" name="remindersEnabled" /><span>Send payment reminders for unpaid invoices that have a due date</span></label>
+              <div class="indent" data-reminder-opts>
+                <label class="check"><input type="checkbox" name="remindersOnDue" /><span>On the due date</span></label>
+                <label class="field"><span>And again after this many days overdue <small>(up to four, separated by commas)</small></span><input name="remindersAfter" inputmode="numeric" autocomplete="off" placeholder="3, 7" /></label>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2>Your details on invoices</h2>
+              <div class="grid2">
+                <label class="field"><span>Business name</span><input name="bizName" maxlength="80" autocomplete="off" /></label>
+                <label class="field"><span>Website</span><input name="bizWebsite" maxlength="80" autocomplete="off" /></label>
+                <label class="field"><span>Email</span><input name="bizEmail" type="email" maxlength="120" autocomplete="off" /></label>
+                <label class="field"><span>Phone</span><input name="bizPhone" maxlength="40" autocomplete="off" /></label>
+              </div>
+              <label class="field"><span>Address</span><textarea name="bizAddress" rows="2" maxlength="300"></textarea></label>
+              <label class="field"><span>Bank transfer details <small>(optional, printed on unpaid invoices)</small></span><textarea name="bizBank" rows="3" maxlength="500" placeholder="Account name, IBAN, bank"></textarea></label>
+            </div>
+
+            <div class="settings__save">
+              <button class="btn btn--primary btn--lg">Save settings</button>
+              <p class="err" data-settings-error role="alert"></p>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
+    <!-- New invoice / recurring plan -->
+    <dialog class="dialog" data-dialog="invoice" aria-labelledby="dlg-title">
+      <form data-form="invoice" novalidate>
+        <div class="dialog__head">
+          <h2 id="dlg-title" data-dlg-title>New invoice</h2>
+          <button type="button" class="btn btn--icon" data-act="close" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+        <div class="dialog__body">
+          <input type="hidden" name="planId" />
+          <div class="grid2">
+            <label class="field"><span>Client</span><input name="client" required maxlength="120" placeholder="Art Services LLC" autocomplete="off" list="client-list" /></label>
+            <label class="field"><span>Client email</span><input name="clientEmail" type="email" maxlength="200" placeholder="accounts@client.com" autocomplete="off" /></label>
+            <label class="field"><span>Client WhatsApp <small>(optional)</small></span><input name="clientWa" inputmode="tel" maxlength="30" placeholder="05x xxx xxxx" autocomplete="off" /></label>
+            <label class="field"><span>Client address <small>(optional)</small></span><input name="clientAddress" maxlength="300" placeholder="Office, building, city" autocomplete="off" /></label>
+          </div>
+          <datalist id="client-list" data-client-list></datalist>
+
+          <fieldset class="items">
+            <legend>What it's for</legend>
+            <div class="items__head" aria-hidden="true"><span>Description</span><span>Qty</span><span>Price (AED)</span><span></span></div>
+            <div data-items></div>
+            <button type="button" class="btn btn--sm" data-act="add-item">Add a line</button>
+          </fieldset>
+
+          <div class="grid2">
+            <label class="field"><span>Ziina fee</span>
+              <select name="feeMode">
+                <option value="included">Client covers it, built into the price</option>
+                <option value="line">Client covers it, as a separate fee line</option>
+                <option value="none">I cover it</option>
+              </select>
+            </label>
+            <label class="field" data-only="once"><span>Due date</span><input name="dueOn" type="date" /></label>
+            <label class="field" data-only="plan"><span>Due after (days)</span><input name="dueDays" inputmode="numeric" autocomplete="off" /></label>
+          </div>
+          <div class="summary" data-summary aria-live="polite"></div>
+
+          <label class="check check--box" data-repeat-toggle><input type="checkbox" name="recurring" /><span><b>Repeat this invoice</b><br /><small>Create it again automatically every week, month, quarter or year.</small></span></label>
+          <div class="plan" data-plan-fields hidden>
+            <div class="grid2">
+              <label class="field"><span>Repeat every</span>
+                <select name="every">
+                  <option value="week">Week</option>
+                  <option value="month" selected>Month</option>
+                  <option value="quarter">Quarter</option>
+                  <option value="year">Year</option>
+                </select>
+              </label>
+              <label class="field"><span data-next-label>First invoice on</span><input name="nextOn" type="date" /></label>
+              <label class="field"><span>Stop after <small>(optional)</small></span><input name="endOn" type="date" /></label>
+            </div>
+            <label class="check"><input type="checkbox" name="autoEmail" /><span>Email each invoice to the client automatically</span></label>
+            <p class="hint">Write <code>&#123;month&#125;</code> in a description to print the billing month, for example "Meta ads management, &#123;month&#125;" becomes "Meta ads management, November 2026".</p>
+          </div>
+
+          <details class="more">
+            <summary>Notes and invoice number</summary>
+            <label class="field"><span>Note printed on the invoice</span><textarea name="notes" rows="2" maxlength="500"></textarea></label>
+            <label class="field" data-only="once"><span>Invoice number <small>(leave empty for the next automatic number)</small></span><input name="number" maxlength="40" placeholder="Automatic" autocomplete="off" /></label>
+          </details>
+          <p class="err" data-invoice-error role="alert"></p>
+        </div>
+        <div class="dialog__foot">
+          <button type="submit" class="btn btn--lg" value="create" data-submit="create">Create</button>
+          <button type="submit" class="btn btn--primary btn--lg" value="send" data-submit="send">Create and email</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Correct an invoice's details / add the email before sending -->
+    <dialog class="dialog dialog--sm" data-dialog="edit" aria-labelledby="edit-title">
+      <form data-form="edit" novalidate>
+        <div class="dialog__head">
+          <h2 id="edit-title" data-edit-title>Invoice details</h2>
+          <button type="button" class="btn btn--icon" data-act="close" aria-label="Close">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+          </button>
+        </div>
+        <div class="dialog__body">
+          <input type="hidden" name="id" />
+          <input type="hidden" name="then" />
+          <label class="field"><span>Client email</span><input name="clientEmail" type="email" maxlength="200" autocomplete="off" /></label>
+          <label class="field" data-edit-only><span>Client WhatsApp</span><input name="clientWa" inputmode="tel" maxlength="30" autocomplete="off" /></label>
+          <label class="field" data-edit-only><span>Due date</span><input name="dueOn" type="date" /></label>
+          <label class="field" data-edit-only><span>Note printed on the invoice</span><textarea name="notes" rows="2" maxlength="500"></textarea></label>
+          <p class="err" data-edit-error role="alert"></p>
+        </div>
+        <div class="dialog__foot">
+          <button type="submit" class="btn btn--primary btn--lg" data-edit-submit>Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" data-toast role="status" aria-live="polite" hidden></div>
+    <noscript><p class="note">This page needs JavaScript.</p></noscript>
+    <script>
+      import '../scripts/invoices.ts';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  .inv {
+    color-scheme: light;
+    --bg: #f3f3f3;
+    --card: #ffffff;
+    --soft: #ebebeb;
+    --soft-2: #dedede;
+    --ink: #0a0a0a;
+    --ink-2: #4a4a4a;
+    --ink-3: #6b6b6b;
+    --line: rgb(0 0 0 / 0.08);
+    --line-2: rgb(0 0 0 / 0.16);
+    --green: #0b3b16;
+    --green-bg: #dff3e3;
+    --amber: #5c4300;
+    --amber-bg: #fbecc4;
+    --red: #8c1d18;
+    --red-bg: #fde4e1;
+    --blue: #173a7a;
+    --blue-bg: #e6eefc;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+    margin: 0;
+    min-height: 100svh;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 15px/1.5 'Archivo Variable', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-stretch: 104%;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 64px);
+  }
+  .inv *,
+  .inv *::before,
+  .inv *::after {
+    box-sizing: border-box;
+  }
+  .inv [hidden] {
+    display: none !important;
+  }
+  .inv h1,
+  .inv h2,
+  .inv h3,
+  .inv p,
+  .inv fieldset,
+  .inv legend {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .inv h1,
+  .inv h2 {
+    font-weight: 700;
+    font-stretch: 113%;
+    letter-spacing: -0.012em;
+    line-height: 1.1;
+  }
+  .inv h1 {
+    font-size: 1.9rem;
+  }
+  .inv h2 {
+    font-size: 1.2rem;
+  }
+  .inv a {
+    color: inherit;
+  }
+  .inv button,
+  .inv input,
+  .inv select,
+  .inv textarea {
+    font: inherit;
+    color: inherit;
+  }
+  .inv :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .inv ::selection {
+    background: #000;
+    color: #fff;
+  }
+  .inv code {
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+    font-size: 0.88em;
+    background: var(--soft);
+    padding: 1px 5px;
+    border-radius: 5px;
+  }
+  .wrap {
+    width: min(100% - 32px, 1080px);
+    margin-inline: auto;
+  }
+  .muted {
+    color: var(--ink-3);
+  }
+  .hint {
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+  .err {
+    color: #b3261e;
+    font-size: 0.875rem;
+  }
+  .err:empty {
+    display: none;
+  }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--soft);
+    font-size: 0.875rem;
+    font-weight: 560;
+    white-space: nowrap;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 180ms var(--ease), transform 180ms var(--ease), opacity 180ms;
+  }
+  .btn:hover {
+    background: var(--soft-2);
+  }
+  .btn:active {
+    transform: scale(0.98);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .btn--primary {
+    background: var(--ink);
+    color: #fff;
+  }
+  .btn--primary:hover {
+    background: #2a2a2a;
+  }
+  .btn--lg {
+    min-height: 50px;
+    padding: 0 24px;
+    font-size: 1rem;
+  }
+  .btn--sm {
+    min-height: 34px;
+    padding: 0 13px;
+    font-size: 0.8125rem;
+  }
+  .btn--icon {
+    width: 40px;
+    padding: 0;
+    flex-shrink: 0;
+  }
+  .btn--icon svg {
+    width: 18px;
+    height: 18px;
+  }
+  .btn--ghost {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-2);
+  }
+  .btn--ghost:hover {
+    background: var(--soft);
+  }
+  .btn.is-busy {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  /* Cards and forms */
+  .card {
+    background: var(--card);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  }
+  .field {
+    display: grid;
+    gap: 6px;
+    font-size: 0.8125rem;
+    font-weight: 560;
+    min-width: 0;
+  }
+  .field small,
+  .check small {
+    font-weight: 400;
+    color: var(--ink-3);
+  }
+  .inv input:not([type='checkbox']),
+  .inv select,
+  .inv textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 13px;
+    border: 1px solid var(--line-2);
+    border-radius: 12px;
+    background: #fff;
+    font-size: 1rem;
+    font-weight: 400;
+    transition: border-color 180ms, box-shadow 180ms;
+  }
+  .inv textarea {
+    resize: vertical;
+    line-height: 1.45;
+  }
+  .inv input:focus,
+  .inv select:focus,
+  .inv textarea:focus {
+    outline: none;
+    border-color: var(--ink);
+    box-shadow: 0 0 0 3px rgb(0 0 0 / 0.08);
+  }
+  .inv input::placeholder,
+  .inv textarea::placeholder {
+    color: #a3a3a3;
+  }
+  .grid2 {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.9375rem;
+    cursor: pointer;
+  }
+  .check input {
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--ink);
+    flex-shrink: 0;
+  }
+  .check--box {
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--bg);
+  }
+  .indent {
+    display: grid;
+    gap: 12px;
+    padding-left: 28px;
+  }
+
+  /* Key screen */
+  .pair {
+    min-height: 100svh;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+  }
+  .pair__card {
+    width: min(100%, 420px);
+    display: grid;
+    gap: 14px;
+    padding: 28px;
+    border-radius: 24px;
+  }
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  .avatar--sm {
+    width: 34px;
+    height: 34px;
+  }
+
+  /* Header */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgb(243 243 243 / 0.92);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--line);
+    padding-top: env(safe-area-inset-top);
+  }
+  .top__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-block: 12px 10px;
+  }
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+  }
+  .logo__word {
+    font-family: 'Geist Variable', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.2em;
+  }
+  .top__actions {
+    display: flex;
+    gap: 8px;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 10px;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 0.875rem;
+    font-weight: 560;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .tab:hover {
+    color: var(--ink);
+  }
+  .tab[aria-current] {
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+  }
+  .tab__n:empty {
+    display: none;
+  }
+  .tab__n {
+    font-size: 0.75rem;
+    padding: 0 6px;
+    border-radius: 99px;
+    background: var(--soft);
+  }
+
+  .main {
+    display: grid;
+    gap: 16px;
+    padding-top: 16px;
+  }
+  .main > section {
+    display: grid;
+    gap: 16px;
+  }
+  .banners {
+    display: grid;
+    gap: 8px;
+  }
+  .banners:empty {
+    display: none;
+  }
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--amber-bg);
+    color: var(--amber);
+    font-size: 0.875rem;
+    font-weight: 560;
+  }
+  .banner--bad {
+    background: var(--red-bg);
+    color: var(--red);
+  }
+  .banner--info {
+    background: var(--card);
+    color: var(--ink-2);
+    font-weight: 400;
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+  .section-head p {
+    max-width: 62ch;
+    margin-top: 6px;
+    font-size: 0.875rem;
+  }
+
+  /* Overview tiles */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tile {
+    display: grid;
+    gap: 4px;
+    align-content: start;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--card);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+    min-width: 0;
+  }
+  .tile__k {
+    font-size: 0.75rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .tile__v {
+    font-size: clamp(1.15rem, 4.6vw, 1.55rem);
+    font-weight: 700;
+    font-stretch: 113%;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .tile__v small {
+    font-size: 0.6em;
+    font-weight: 560;
+    color: var(--ink-3);
+    margin-right: 3px;
+  }
+  .tile__s {
+    font-size: 0.8125rem;
+    color: var(--ink-3);
+  }
+  .tile--alert .tile__v {
+    color: var(--red);
+  }
+
+  /* Toolbar */
+  .toolbar {
+    display: grid;
+    gap: 10px;
+  }
+  .chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+  .chip {
+    min-height: 34px;
+    padding: 0 13px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--ink-2);
+    font-size: 0.8125rem;
+    font-weight: 560;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .chip[aria-pressed='true'] {
+    background: var(--ink);
+    color: #fff;
+  }
+  .chip b {
+    font-weight: 400;
+    opacity: 0.7;
+    margin-left: 4px;
+  }
+  .toolbar__right {
+    display: flex;
+    gap: 8px;
+  }
+  .inv input.search {
+    min-height: 34px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border-color: transparent;
+    font-size: 0.875rem;
+  }
+
+  /* Invoice and plan rows */
+  .list {
+    display: grid;
+    gap: 10px;
+  }
+  .row {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--card);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  }
+  .row__main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+    align-items: start;
+  }
+  .row__client {
+    font-size: 1.0625rem;
+    font-weight: 620;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .row__amount {
+    font-size: 1.125rem;
+    font-weight: 700;
+    font-stretch: 113%;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+  }
+  .row__amount small {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 400;
+    font-stretch: 104%;
+    color: var(--ink-3);
+  }
+  .row__desc {
+    grid-column: 1 / -1;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+  .row__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+  }
+  .row__meta b {
+    color: var(--ink-2);
+    font-weight: 560;
+  }
+  .row__warn {
+    color: #b3261e;
+    font-size: 0.8125rem;
+  }
+  .st {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0 9px;
+    border-radius: 99px;
+    background: var(--soft);
+    color: var(--ink-2);
+    font-size: 0.75rem;
+    font-weight: 620;
+    white-space: nowrap;
+  }
+  .st--paid {
+    background: var(--green-bg);
+    color: var(--green);
+  }
+  .st--overdue {
+    background: var(--red-bg);
+    color: var(--red);
+  }
+  .st--viewed,
+  .st--sent {
+    background: var(--blue-bg);
+    color: var(--blue);
+  }
+  .st--test {
+    background: var(--amber-bg);
+    color: var(--amber);
+  }
+  .st--void {
+    text-decoration: line-through;
+    color: var(--ink-3);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .menu {
+    position: relative;
+  }
+  .menu > summary {
+    list-style: none;
+  }
+  .menu > summary::-webkit-details-marker {
+    display: none;
+  }
+  .menu__list {
+    position: absolute;
+    z-index: 5;
+    right: 0;
+    top: calc(100% + 6px);
+    display: grid;
+    min-width: 200px;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 16px 40px -12px rgb(0 0 0 / 0.28);
+  }
+  .menu__list button,
+  .menu__list a {
+    display: block;
+    width: 100%;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 9px;
+    background: none;
+    font-size: 0.875rem;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .menu__list button:hover,
+  .menu__list a:hover {
+    background: var(--soft);
+  }
+  .menu__list .danger {
+    color: #b3261e;
+  }
+  .empty {
+    padding: 36px 16px;
+    border-radius: 18px;
+    background: var(--card);
+    color: var(--ink-3);
+    text-align: center;
+    font-size: 0.9375rem;
+  }
+
+  /* Clients table */
+  .table-card {
+    padding: 6px 0;
+    overflow-x: auto;
+  }
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+  .table th,
+  .table td {
+    padding: 12px 16px;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .table th {
+    font-size: 0.75rem;
+    font-weight: 400;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .table td {
+    border-top: 1px solid var(--line);
+  }
+  .table th:first-child,
+  .table td:first-child {
+    text-align: left;
+    white-space: normal;
+    min-width: 180px;
+  }
+  .table td:first-child small {
+    display: block;
+    color: var(--ink-3);
+  }
+  .table .link {
+    border: 0;
+    background: none;
+    padding: 0;
+    font-weight: 620;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--line-2);
+    text-underline-offset: 3px;
+  }
+  .table .red {
+    color: var(--red);
+  }
+
+  /* Settings */
+  .settings {
+    display: grid;
+    gap: 14px;
+    max-width: 720px;
+  }
+  .settings .card {
+    display: grid;
+    gap: 14px;
+  }
+  .settings__save {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: sticky;
+    bottom: 12px;
+  }
+  .mail-state {
+    display: grid;
+    gap: 10px;
+    font-size: 0.9375rem;
+  }
+  .mail-state ol {
+    margin: 0;
+    padding-left: 20px;
+    display: grid;
+    gap: 6px;
+    color: var(--ink-2);
+    font-size: 0.875rem;
+  }
+  .mail-state .btn {
+    justify-self: start;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #b3261e;
+    margin-right: 8px;
+  }
+  .dot--on {
+    background: #1e9e45;
+  }
+
+  /* Dialogs */
+  .dialog {
+    width: min(100% - 20px, 680px);
+    max-height: min(100dvh - 20px, 900px);
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    background: var(--card);
+    color: var(--ink);
+    box-shadow: 0 30px 80px -20px rgb(0 0 0 / 0.5);
+    overflow: hidden;
+  }
+  .dialog--sm {
+    width: min(100% - 20px, 440px);
+  }
+  .dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(3px);
+  }
+  .dialog form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: inherit;
+  }
+  .dialog__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 20px 12px;
+  }
+  .dialog__body {
+    display: grid;
+    gap: 16px;
+    padding: 4px 20px 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .dialog__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 12px 20px calc(env(safe-area-inset-bottom) + 16px);
+    border-top: 1px solid var(--line);
+    background: var(--card);
+  }
+  .dialog__foot .btn {
+    flex: 1 1 0;
+  }
+  .items {
+    display: grid;
+    gap: 8px;
+  }
+  .items legend {
+    font-size: 0.8125rem;
+    font-weight: 560;
+    margin-bottom: 6px;
+  }
+  .items__head,
+  .item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 58px 100px 34px;
+    gap: 6px;
+    align-items: center;
+  }
+  .items__head {
+    font-size: 0.75rem;
+    color: var(--ink-3);
+  }
+  .item + .item {
+    margin-top: 6px;
+  }
+  .inv .item input:not([type='checkbox']) {
+    padding-inline: 10px;
+  }
+  .item .btn {
+    width: 34px;
+    min-height: 34px;
+    padding: 0;
+  }
+  .items > .btn {
+    justify-self: start;
+  }
+  .summary {
+    display: grid;
+    gap: 6px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--bg);
+    font-size: 0.875rem;
+    color: var(--ink-2);
+  }
+  .summary:empty {
+    display: none;
+  }
+  .summary__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .summary__row--total {
+    padding-top: 6px;
+    border-top: 1px solid var(--line-2);
+    color: var(--ink);
+  }
+  .summary__row--total b {
+    font-size: 1.0625rem;
+    font-weight: 700;
+    font-stretch: 113%;
+  }
+  .summary__note {
+    color: var(--ink-3);
+    font-size: 0.8125rem;
+  }
+  .plan {
+    display: grid;
+    gap: 12px;
+  }
+  .more {
+    font-size: 0.875rem;
+  }
+  .more summary {
+    cursor: pointer;
+    font-weight: 560;
+    color: var(--ink-2);
+  }
+  .more[open] {
+    display: grid;
+    gap: 12px;
+  }
+  .more[open] summary {
+    margin-bottom: 4px;
+  }
+
+  .toast {
+    position: fixed;
+    z-index: 60;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom) + 20px);
+    transform: translateX(-50%);
+    max-width: min(100% - 24px, 520px);
+    padding: 12px 18px;
+    border-radius: 14px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 560;
+    box-shadow: 0 12px 30px -8px rgb(0 0 0 / 0.5);
+  }
+  .toast.is-bad {
+    background: #b3261e;
+  }
+
+  @media (min-width: 640px) {
+    .grid2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .toolbar {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    .inv input.search {
+      width: 240px;
+    }
+    .dialog__foot .btn {
+      flex: 0 0 auto;
+    }
+    .dialog__head,
+    .dialog__body,
+    .dialog__foot {
+      padding-inline: 26px;
+    }
+  }
+  @media (min-width: 860px) {
+    .tiles {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 10px 24px;
+      padding: 18px 20px;
+    }
+    .row__meta {
+      grid-column: 1;
+    }
+    .row .actions {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      justify-content: flex-end;
+      max-width: 400px;
+    }
+    .row__warn {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 639px) {
+    .toolbar__right .search {
+      flex: 1 1 auto;
+    }
+    .top__actions .btn--primary {
+      padding: 0 14px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .inv * {
+      transition: none !important;
+    }
+  }
+</style>
