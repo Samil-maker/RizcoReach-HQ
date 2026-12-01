@@ -2,7 +2,7 @@
  * The private invoices page (src/pages/invoices.astro). Talks to /api/pay (netlify/functions/pay.mts) with the owner's key.
  * Fee previews use the same maths as the server (netlify/billing/core.mts), so what this page shows is what checkout charges.
  */
-import { aed, feeOn, fmtDay, isOverdue, money, priceWithFee, type FeeMode, type Invoice, type Item, type Plan, type Settings } from '../../netlify/billing/core.mts';
+import { aed, feeOn, fillTokens, fmtDay, isOverdue, money, priceWithFee, type FeeMode, type Invoice, type Item, type Plan, type Settings } from '../../netlify/billing/core.mts';
 
 type Tab = 'invoices' | 'recurring' | 'clients' | 'settings';
 type Filter = 'all' | 'unpaid' | 'overdue' | 'paid' | 'void';
@@ -306,7 +306,8 @@ function invoiceRow(inv: AdminInvoice, d: Data, recurring: boolean) {
   if (unpaid) {
     actions.push(`<button type="button" class="btn btn--sm btn--primary" data-act="${inv.sentAt ? 'remind' : 'send'}">${inv.sentAt ? 'Send reminder' : 'Email invoice'}</button>`);
     actions.push('<button type="button" class="btn btn--sm" data-act="whatsapp">WhatsApp</button>');
-    actions.push('<button type="button" class="btn btn--sm" data-act="copy">Copy link</button>');
+    actions.push('<button type="button" class="btn btn--sm hide-sm" data-act="copy">Copy link</button>');
+    menu.push('<button type="button" class="show-sm" data-act="copy">Copy payment link</button>');
     if (inv.sentAt) menu.push('<button type="button" data-act="send">Email the invoice again</button>');
     menu.push(`<a href="${esc(payLink(inv))}?preview=1" target="_blank" rel="noopener">Open payment page</a>`);
     menu.push(`<a href="${esc(pdfLink(inv))}" target="_blank" rel="noopener">Download PDF</a>`);
@@ -316,7 +317,7 @@ function invoiceRow(inv: AdminInvoice, d: Data, recurring: boolean) {
     menu.push('<button type="button" class="danger" data-act="delete">Delete</button>');
   } else if (paid) {
     actions.push(`<a class="btn btn--sm" href="${esc(pdfLink(inv))}" target="_blank" rel="noopener">Receipt PDF</a>`);
-    actions.push(`<button type="button" class="btn btn--sm" data-act="receipt">${inv.receiptAt ? 'Email receipt again' : 'Email receipt'}</button>`);
+    actions.push(`<button type="button" class="btn btn--sm" data-act="receipt">Email receipt</button>`);
     menu.push(`<a href="${esc(payLink(inv))}?preview=1" target="_blank" rel="noopener">Open receipt page</a>`);
     if (inv.paidVia === 'ziina' && inv.paymentId) menu.push('<button type="button" data-act="copy-ref">Copy Ziina reference</button>');
     if (inv.paidTest) menu.push('<button type="button" class="danger" data-act="delete">Delete</button>');
@@ -364,7 +365,7 @@ function renderPlans(d: Data) {
         `<span>${plan.count} ${plan.count === 1 ? 'invoice' : 'invoices'} so far</span>`,
       ].filter(Boolean);
       const desc = plan.items
-        .map((i) => i.description)
+        .map((i) => fillTokens(i.description, plan.nextOn || d.today))
         .filter(Boolean)
         .join(', ');
       return `<article class="row" data-plan="${esc(plan.id)}">
@@ -489,7 +490,7 @@ function itemRow(item: { description?: string; qty?: number | string; rate?: str
   row.className = 'item';
   row.innerHTML = `<input aria-label="Description" data-k="description" maxlength="200" placeholder="Meta ads management, {month}" autocomplete="off" value="${esc(item.description ?? '')}" />
     <input aria-label="Quantity" data-k="qty" inputmode="decimal" autocomplete="off" value="${esc(item.qty ?? 1)}" />
-    <input aria-label="Price in AED" data-k="rate" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(item.rate ?? '')}" />
+    <input aria-label="Price in AED" data-k="rate" inputmode="decimal" autocomplete="off" placeholder="Price (AED)" value="${esc(item.rate ?? '')}" />
     <button type="button" class="btn" data-act="remove-item" aria-label="Remove line">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
     </button>`;

@@ -288,10 +288,16 @@ import '@fontsource-variable/geist';
     min-height: 100svh;
     background: var(--bg);
     color: var(--ink);
-    font: 400 15px/1.5 'Archivo Variable', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-    font-stretch: 104%;
+    font-family: 'Archivo Variable', 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     padding-bottom: calc(env(safe-area-inset-bottom) + 64px);
+  }
+  /* Kept apart from the font rule above: the minifier would fold it into a "font" shorthand browsers reject. */
+  body.inv {
+    font-stretch: 104%;
   }
   .inv *,
   .inv *::before,
@@ -324,13 +330,11 @@ import '@fontsource-variable/geist';
   .inv h2 {
     font-size: 1.2rem;
   }
-  .inv a {
+  /* Resets with no weight, so component rules like .btn--primary always win. */
+  :where(.inv) :where(a) {
     color: inherit;
   }
-  .inv button,
-  .inv input,
-  .inv select,
-  .inv textarea {
+  :where(.inv) :where(button, input, select, textarea) {
     font: inherit;
     color: inherit;
   }
@@ -780,12 +784,16 @@ import '@fontsource-variable/geist';
     align-items: start;
   }
   .row__client {
+    grid-column: 1;
+    grid-row: 1;
     font-size: 1.0625rem;
     font-weight: 620;
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
   .row__amount {
+    grid-column: 2;
+    grid-row: 1;
     font-size: 1.125rem;
     font-weight: 700;
     font-stretch: 113%;
@@ -802,6 +810,7 @@ import '@fontsource-variable/geist';
   }
   .row__desc {
     grid-column: 1 / -1;
+    grid-row: 2;
     color: var(--ink-2);
     font-size: 0.875rem;
     overflow-wrap: anywhere;
@@ -977,7 +986,9 @@ import '@fontsource-variable/geist';
     align-items: center;
     gap: 14px;
     position: sticky;
-    bottom: 12px;
+    bottom: 0;
+    padding: 12px 0 calc(env(safe-area-inset-bottom) + 12px);
+    background: linear-gradient(to bottom, rgb(243 243 243 / 0), var(--bg) 30%);
   }
   .mail-state {
     display: grid;
@@ -1194,17 +1205,54 @@ import '@fontsource-variable/geist';
     .row__meta {
       grid-column: 1;
     }
+    .row__amount {
+      grid-row: 1 / span 2;
+    }
+    .row__desc {
+      grid-column: 1;
+    }
     .row .actions {
       grid-column: 2;
       grid-row: 1 / span 2;
       justify-content: flex-end;
-      max-width: 400px;
+      width: 370px;
     }
     .row__warn {
       grid-column: 1 / -1;
     }
   }
+  .show-sm {
+    display: none !important;
+  }
   @media (max-width: 639px) {
+    .hide-sm {
+      display: none !important;
+    }
+    .show-sm {
+      display: block !important;
+    }
+    .tab {
+      padding: 0 11px;
+    }
+    .row[data-id] .row__amount small {
+      display: none;
+    }
+    .menu > summary.btn--sm {
+      padding: 0 11px;
+    }
+    /* Line items: the description on its own row, then quantity, price and remove. */
+    .items__head {
+      display: none;
+    }
+    .item {
+      grid-template-columns: 70px minmax(0, 1fr) 34px;
+    }
+    .item [data-k='description'] {
+      grid-column: 1 / -1;
+    }
+    .item + .item {
+      margin-top: 14px;
+    }
     .toolbar__right .search {
       flex: 1 1 auto;
     }
