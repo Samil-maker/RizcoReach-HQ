@@ -36,6 +36,7 @@ deploy preview.
 | Lead Hunter phone queue (private) | `netlify/functions/lead-queue.mts` (`/api/lead-queue`) + `public/outreach.html` (`/outreach`) |
 | Lead Hunter email sender (private): sends queued cold emails slowly from your own Gmail | `netlify/functions/email-queue.mts` (`/api/email-queue`) + `lead-hunter/email/sender.gs` (Apps Script in your Google account) |
 | Lead Desk: confirm clients' ad leads on one WhatsApp number (private) | `netlify/functions/lead-desk.mts` (`/api/desk`, `/api/desk/in/<token>`) + `public/desk.html` and `public/desk-assets/` (`/desk`) |
+| Client invoices paid through Ziina: payment page, PDF, emails, recurring billing | `netlify/functions/pay.mts` (`/api/pay`) + `netlify/functions/pay-cron.mts` (hourly) + `netlify/billing/` + `src/pages/pay.astro` (`/pay/<token>`) + `src/pages/invoices.astro` (`/invoices`, private) |
 | Cold email system (Python, runs on your Mac, not deployed): imports lead lists, segments them, sends slowly with warm up limits, follows up, reads replies, drafts answers | `cold-email/` (see its README) |
 
 ## Leads
@@ -90,6 +91,33 @@ key; intake links are per-client secrets that only add leads.
 
 Tests: `npm test` (unit) and `node tests/desk-e2e.mjs` (Playwright, real
 Chromium against the real handler).
+
+## Invoices and Ziina payments
+
+A private page (`/invoices`) to create invoices, email them with a PDF, track
+payments and run recurring billing. Clients pay on `/pay/<token>`, which hands
+over to Ziina's checkout (card, Apple Pay, Google Pay) and comes back to a receipt.
+
+1. Netlify: Site configuration → Environment variables → add `ZIINA_API_KEY`
+   (from the Ziina app) and `ZIINA_TEST_MODE` (`true` for test payments only;
+   set it to `false` for production and keep `true` for deploy previews).
+   The page opens with `INVOICE_ADMIN_KEY`, or `LEAD_DESK_KEY` when that is not set.
+2. To email invoices, reminders and receipts from your own Gmail: turn on
+   2-Step Verification, create an app password at
+   myaccount.google.com/apppasswords, then add `SMTP_USER` (the Gmail address)
+   and `SMTP_PASS` (the app password). Optional: `SMTP_FROM` (an alias set up
+   under Gmail's "Send mail as"), `INVOICE_NOTIFY_EMAIL` (where "you got paid"
+   emails go), `SMTP_HOST` and `SMTP_PORT` for other providers.
+3. Redeploy after changing any of these: Netlify only passes new values to a
+   deploy when it is built. Check email with Settings → Send me a test email.
+
+The Ziina fee (2.6% + AED 1 by default, editable in Settings) can be built
+into the price, shown as a separate online fee line, or covered by you.
+Recurring invoices, reminders and the second look at unconfirmed payments run
+hourly in `pay-cron` (scheduled functions only run on the live site).
+Data is stored in Netlify Blobs (store `invoices`). Tests: `tests/pay.test.mjs`
+and `tests/billing.test.mjs`. The PDF fonts and images are generated into
+`netlify/billing/assets.mts` by `netlify/billing/build-assets.py`.
 
 ## Design system
 
