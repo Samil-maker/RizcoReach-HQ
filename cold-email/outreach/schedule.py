@@ -266,7 +266,10 @@ def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = No
             continue  # this campaign's emails haven't been approved yet
         if lead["email"] in busy:
             continue  # it heard from the other campaign in the last 2 days (or does today): it waits
-        fits = [k for k in order if room[k] > 0 and campaign in out[k]["inbox"].campaigns]
+        if lead["inbox"] and lead["inbox"] not in out:
+            continue  # another inbox is sending it right now
+        fits = [k for k in order if room[k] > 0 and campaign in out[k]["inbox"].campaigns
+                and (not lead["inbox"] or lead["inbox"] == k)]
         if not fits:
             continue  # no inbox with room sends this campaign
         key = max(fits, key=lambda k: room[k])
@@ -284,13 +287,15 @@ def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = No
     return out
 
 
-def fast_today(con) -> bool:
-    """True after you pressed "Send the rest now" today: the rest of today's emails go about one a minute."""
-    return db.get_state(con, "fast") == clock.today().isoformat()
+def fast_today(con, inbox_key: Optional[str] = None) -> bool:
+    """True after you pressed "Send the rest now" today (every inbox), or Send now on this inbox: the rest of today's
+    emails go about one a minute."""
+    today = clock.today().isoformat()
+    return db.get_state(con, "fast") == today or bool(inbox_key and db.get_state(con, "fast:" + inbox_key) == today)
 
 
-def set_fast(con) -> None:
-    db.set_state(con, "fast", clock.today().isoformat())
+def set_fast(con, inbox_key: Optional[str] = None) -> None:
+    db.set_state(con, "fast:" + inbox_key if inbox_key else "fast", clock.today().isoformat())
     db.log_event(con, "fast", "send the rest of today's emails about one a minute")
 
 

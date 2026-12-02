@@ -157,7 +157,7 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
   </section>
 
   <section>
-    <div class="sec-head"><h2>Inboxes</h2><span class="spacer"></span><button class="btn" id="addInboxBtn">Add an inbox</button></div>
+    <div class="sec-head"><h2>Inboxes</h2><span class="spacer"></span><button class="btn ghost" id="clearQueueBtn" title="Remove every lead that hasn't been emailed yet">Clear the queue</button><button class="btn" id="addInboxBtn">Add an inbox</button></div>
     <div class="card tablewrap"><table><thead><tr><th>Inbox</th><th>Sends</th><th>Today</th><th>Status</th><th>Warm up, 7 days</th></tr></thead><tbody id="inboxes"></tbody></table></div>
     <p class="small muted" id="forecast"></p>
     <form class="card grid" id="addInbox" hidden>
@@ -320,7 +320,8 @@ async function loadOverview() {
   $("inboxes").replaceChildren(...o.inboxes.map((i) => el("tr", {},
     el("td", {}, i.email),
     el("td", {}, sendsPicker(i)),
-    el("td", {}, i.sent + " / " + i.cap + " ", limitPicker(i)),
+    el("td", {}, i.sent + " / " + i.cap + " ", limitPicker(i), " ",
+      el("button", { class: "btn" + (i.sending ? "" : " primary"), onclick: () => sendInbox(i), title: "Send this inbox's emails now, one by one" }, i.sending ? "Sending…" : "Send now")),
     el("td", { class: "note" }, i.paused ? el("span", {}, el("b", {}, "Paused: "), i.paused + " ",
       el("button", { class: "btn", onclick: () => resumeInbox(i) }, "Resume")) : i.status),
     el("td", { class: "note" }, i.warm_sent ? i.warm_sent + " sent, " + i.warm_spam + " of " + i.warm_checked + " landed in Spam" : (o.inboxes.length < 2 ? "starts with 2 inboxes" : "none yet")))));
@@ -421,11 +422,27 @@ $("repliesBtn").onclick = async () => {
 $("reportBtn").onclick = async () => { const r = await api("/api/report"); openModal("Today's report", el("pre", { class: "text" }, r.text)); };
 const SENDS = [["website", "Website"], ["ads", "Meta ads"], ["website,ads", "Website and Meta ads"], ["booking", "Elheen"],
   ["website,booking", "Website and Elheen"], ["website,ads,booking", "All three"]];
+async function sendInbox(i) {
+  const r = await post("/api/inbox-send", { key: i.key });
+  toast(r.message || "Done");
+  refresh();
+}
+
+async function clearQueue() {
+  if (!confirm("Remove every lead that hasn't been emailed yet? Businesses already emailed keep their follow ups. This can't be undone.")) return;
+  const r = await post("/api/clear-queue", {});
+  toast(r.message || "Done");
+  refresh(); loadLeads();
+}
+
 function limitPicker(i) {
   const box = el("input", { type: "number", min: "1", max: "500", value: String(i.limit), title: "Emails a day from this inbox",
     style: "width:5.5em;padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2)" });
   box.onchange = async () => {
-    const r = await post("/api/inbox-limit", { key: i.key, limit: box.value });
+    const skip = !!i.warming;
+    if (skip && !confirm(i.email + " is new and still rising step by step (" + i.status + "). Set it to " + box.value
+        + " a day from today instead? New Gmail accounts that send a lot quickly are the ones Google suspends.")) { box.value = String(i.limit); return; }
+    const r = await post("/api/inbox-limit", { key: i.key, limit: box.value, skip_ramp: skip });
     toast(r.message || "Saved");
     refresh();
   };
@@ -459,6 +476,7 @@ $("previewBtn").onclick = () => showPreview("", "");
 $("settings").onsubmit = async (ev) => { ev.preventDefault(); const r = await post("/api/settings", { whatsapp: $("sWa").value, examples_link: $("sLink").value, daily_limit: $("sLimit").value, website_price: $("sPrice").value, care_price: $("sCare").value }); toast(r.message); refresh(); };
 
 /* add inbox */
+$("clearQueueBtn").onclick = clearQueue;
 $("addInboxBtn").onclick = () => { $("addInbox").hidden = false; $("gSetup").hidden = !!(state.overview && state.overview.google_ready); };
 $("aiCancel").onclick = () => { $("addInbox").hidden = true; $("aiMsg").textContent = ""; };
 $("aiEmail").oninput = () => {
