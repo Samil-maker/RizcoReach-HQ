@@ -324,27 +324,49 @@ def cmd_send(args) -> int:
     if not args.dry_run and not os.environ.get("OUTREACH_JUST_UPDATED"):
         from . import updater
 
-        if updater.available() and not sender.Lock.held("send"):
+        if updater.available() and not sender.sending() and not args.inbox:
             message = updater.update(con, log=sender.log)
             if message.startswith("Updated"):  # start again on the new version before sending anything
                 sender.log(message + " Starting again on the new version.")
                 os.environ["OUTREACH_JUST_UPDATED"] = "1"
-                again = ["send"] + (["--limit", str(args.limit)] if args.limit is not None else []) + (["--fast"] if args.fast else [])
+                again = ["send"] + (["--limit", str(args.limit)] if args.limit is not None else []) + (["--fast"] if args.fast else []) + (["--inbox", args.inbox] if args.inbox else [])
                 os.execv(sys.executable, [sys.executable, str(config.ROOT / "run.py")] + again)
+    if args.inbox and not s.inbox(args.inbox):
+        print("No inbox %r. Use one of: %s" % (args.inbox, ", ".join(i.key for i in s.inboxes)))
+        return 1
     if args.fast and not args.dry_run:
-        schedule.set_fast(con)
-    run = sender.SendRun(con, s, dry_run=args.dry_run, limit=args.limit, fast=args.fast)
+        schedule.set_fast(con, args.inbox)
+    run = sender.SendRun(con, s, dry_run=args.dry_run, limit=args.limit, fast=args.fast, only=args.inbox)
     if args.dry_run:
         run.run()
         return 0
     if args.limit is not None:
         print("Sending at most %d emails today (the daily limit still applies)." % args.limit)
-    with sender.Lock():
-        sender.log("Send started. Leave this window open, or let the 8:00 job run it. Ctrl+C stops it safely.")
+    if not args.inbox and len(s.inboxes) > 1 and args.limit is None:
+        return send_every_inbox(con, s, args.fast)
+    with sender.Lock(sender.inbox_lock(args.inbox) if args.inbox else "send"):
+        who = s.inbox(args.inbox).email if args.inbox else "every inbox"
+        sender.log("Send started for %s. Leave this window open, or let the 8:00 job run it. Ctrl+C stops it safely." % who)
         try:
             run.run()
         except KeyboardInterrupt:
             sender.log("Stopped by you. %d emails were sent. Run send again any time today to carry on." % run.sent)
+    return 0
+
+
+def send_every_inbox(con, s: Settings, fast: bool = False) -> int:
+    """The 8:00 job: every inbox sends on its own, with its own queue and pace, so none waits for another. It waits
+    for them all (that keeps the Mac awake), then writes the report."""
+    import time
+
+    with sender.Lock("send"):
+        started = [i for i in safety.sendable(con, s.inboxes) if sender.spawn(i.key, fast)]
+        sender.log("Sending from %s, each on its own (logs/send-<inbox>.log)."
+                   % (", ".join(i.email for i in started) if started else "no inbox (they're already sending)"))
+        time.sleep(5)
+        while any(sender.sending(i.key) for i in s.inboxes):
+            time.sleep(30)
+        report.write(con, s)
     return 0
 
 
@@ -501,8 +523,8 @@ def cmd_auto(args) -> int:
             sender.log("Warm up skipped this hour: %s" % e)
         if s.problems or not any(i.has_imap for i in s.inboxes):
             sender.log("Settings incomplete, not checking replies: " + " ".join(s.problems))
-        elif sender.Lock.held("send"):
-            sender.log("The 8:00 send is running and checks replies itself.")
+        elif sender.sending():
+            sender.log("A send is running and checks its inbox's replies itself.")
         else:
             found = replies.check_all(con, s, log=sender.log)
             hot = [r for r in found if r["label"] in ("interested", "question")]
@@ -514,7 +536,7 @@ def cmd_auto(args) -> int:
         report.write(con, s)
         from . import updater
 
-        if updater.due(con) and not sender.Lock.held("send"):
+        if updater.due(con) and not sender.sending():
             sender.log(updater.update(con, log=sender.log))
         start_sending_if_needed(con, s)
     finally:
@@ -526,15 +548,19 @@ def start_sending_if_needed(con, s: Settings) -> bool:
     """During sending hours: if emails can still go out today and the sender isn't running, start it."""
     now = clock.now()
     today = now.date()
-    if not launchd.IS_MAC or sender.Lock.held("send") or safety.paused(con) or not db.get_state(con, "approved"):
+    if not launchd.IS_MAC or safety.paused(con) or not db.get_state(con, "approved"):
         return False
     if not schedule.is_send_day(today) or not schedule.current_window_end(now) or now >= clock.at(today, *schedule.LAST_PLANNED):
         return False
-    left = sum(len(v["items"]) for v in schedule.plan(con, s, today, safety.sendable(con, s.inboxes)).values())
-    if not left:
-        return False
-    sender.log("%d emails can still go out today. Starting the sender." % left)
-    return launchd.start_now()
+    started = False
+    for inbox in safety.sendable(con, s.inboxes):  # each inbox on its own: one that's busy never holds up another
+        if sender.sending(inbox.key):
+            continue
+        left = sum(len(v["items"]) for v in schedule.plan(con, s, today, [inbox]).values())
+        if left:
+            sender.log("%s: %d emails can still go out today. Starting its send." % (inbox.email, left))
+            started = sender.spawn(inbox.key) or started
+    return started
 
 
 def _open_folder(path, name: str) -> int:
@@ -617,6 +643,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true", help="show exactly what would be sent today, send nothing")
     sp.add_argument("--limit", type=int, help="send fewer than the daily limit today")
     sp.add_argument("--fast", action="store_true", help="send the rest of today's emails about one a minute")
+    sp.add_argument("--inbox", help="only this inbox (inbox1, inbox2...): its own queue, right away with --fast")
     sub.add_parser("replies", help="check the inbox for replies, stop sequences, draft answers")
     sp = sub.add_parser("report", help="write today's report to reports/")
     sp.add_argument("--weekly", action="store_true", help="include the weekly review (added on Fridays anyway)")

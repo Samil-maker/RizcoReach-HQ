@@ -62,6 +62,11 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
   Gmail accounts often can't make one). The first time there is a one time setup (below). A brand new account
   starts with 5 cold emails a day on day 1 and rises by itself (12 from day 8, 25 from day 15, then 40), warming up
   every day with your other inboxes. An inbox you already had sends everything queued, up to 500 a day.
+- **Each inbox sends on its own.** Every inbox has its own queue, pace and log (`logs/send-inbox2.log`), so one
+  never waits for another. **Send now** next to an inbox sends that inbox's emails right away, about one a minute,
+  without touching the others. Its **a day** box is its own limit; on a new inbox, typing a number stops the
+  step by step ramp (it asks first). **Clear the queue** removes every lead that hasn't been emailed yet; businesses
+  already emailed keep their follow ups.
 - **Send the rest now (1 a minute):** one click sends all of today's remaining emails about one a minute instead of
   spreading them over the day (still within each inbox's daily limit, 8:00 to 23:00). It goes back to
   normal the next day.

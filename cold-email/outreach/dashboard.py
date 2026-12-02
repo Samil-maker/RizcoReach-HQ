@@ -150,13 +150,13 @@ def overview(con, s: config.Settings) -> Dict:
     t, monday = today.isoformat(), clock.week_start(today).isoformat()
     paused = safety.paused(con)
     approved = bool(db.get_state(con, "approved"))
-    running = sender.Lock.held("send")
+    running = sender.sending()
     inboxes = []
     for i in s.inboxes:
         lim = schedule.limits(con, i, today)
         w = warmup.summary(con, i.key)
         held = safety.inbox_paused(con, i.key)
-        inboxes.append({"key": i.key, "limit": i.daily_limit, "paused": held.get("reason", "") if held else "", "google": i.uses_google_login, "email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
+        inboxes.append({"key": i.key, "limit": i.daily_limit, "sending": sender.sending(i.key), "paused": held.get("reason", "") if held else "", "google": i.uses_google_login, "email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
                         "cap": lim["cap"], "warm_sent": w["sent"], "warm_spam": w["spam"], "warm_checked": w["checked"],
                         "sends": " and ".join(config.CAMPAIGNS[c] for c in i.campaigns), "campaigns": ",".join(i.campaigns)})
     campaigns = []
@@ -445,8 +445,8 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         if not left:
             return {"ok": False, "message": "Nothing left to send today: no new leads waiting, or today's limit is used up."}
         schedule.set_fast(con)
-        if not sender.Lock.held("send"):
-            launchd.start_now()
+        for i in safety.sendable(con, s.inboxes):
+            sender.spawn(i.key, fast=True)
         done = now + timedelta(minutes=left + 2)
         return {"ok": True, "message": "Sending %d email%s now, about one a minute. Done by about %s."
                 % (left, "" if left == 1 else "s", done.strftime("%H:%M"))}
@@ -454,7 +454,9 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         ov = overview(con, settings())
         if not ov["can_start"]:
             return {"ok": False, "message": "Can't start now: %s" % ov["next"]}
-        return {"ok": launchd.start_now(), "message": "Started. Today's emails go out slowly in the background."}
+        s = settings()
+        started = [i.email for i in safety.sendable(con, s.inboxes) if sender.spawn(i.key)]
+        return {"ok": True, "message": "Started %s, each on its own. Today's emails go out slowly in the background." % (", ".join(started) or "nothing new (they're already sending)")}
     if path == "/api/inbox-campaign":
         # What one inbox sends. One inbox can send for more than one campaign (Elheen from the RizcoReach inbox,
         # until Elheen has its own): each email still reads as its own brand.
@@ -524,7 +526,39 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         if not limit.isdigit() or not 1 <= int(limit) <= config.MAX_DAILY_LIMIT:
             return {"ok": False, "message": "Emails a day must be between 1 and %d." % config.MAX_DAILY_LIMIT}
         write_env({key.upper() + "_DAILY_CAP": str(int(limit))})
+        if body.get("skip_ramp"):  # you chose your own number for a new inbox: no more ramping up to it
+            db.del_state(con, "warmup_start:" + key)
+            return {"ok": True, "message": "%s sends up to %d a day from now on." % (inbox.email, int(limit))}
         return {"ok": True, "message": "%s sends up to %d a day (a brand new inbox still rises to it step by step)." % (inbox.email, int(limit))}
+    if path == "/api/inbox-send":
+        # Send now on one inbox: its own queue, right away, about one a minute. The other inboxes aren't touched.
+        s = settings()
+        inbox = s.inbox(str(body.get("key") or ""))
+        now = clock.now()
+        if not inbox:
+            return {"ok": False, "message": "No such inbox."}
+        if safety.paused(con):
+            return {"ok": False, "message": "Sending is paused. Resume it first."}
+        if safety.inbox_paused(con, inbox.key):
+            return {"ok": False, "message": "%s is paused. Press Resume next to it first." % inbox.email}
+        if not db.get_state(con, "approved"):
+            return {"ok": False, "message": "Sending isn't approved yet (run the setup line once more)."}
+        if not schedule.is_send_day(now.date()) or not schedule.current_window_end(now):
+            return {"ok": False, "message": "Emails only go out %s, Dubai time. Try again then." % schedule.hours_text()}
+        left = sum(len(v["items"]) for v in schedule.plan(con, s, now.date(), [inbox]).values())
+        if not left:
+            return {"ok": False, "message": "Nothing for %s to send today: no new leads for what it sends, or today's limit is used up." % inbox.email}
+        schedule.set_fast(con, inbox.key)
+        busy = sender.sending(inbox.key)
+        if not busy:
+            sender.spawn(inbox.key, fast=True)
+        return {"ok": True, "message": "%s: sending %d email%s now, about one a minute%s." % (
+            inbox.email, left, "" if left == 1 else "s", " (it was already sending and speeds up)" if busy else "")}
+    if path == "/api/clear-queue":
+        # Start fresh: every lead waiting for its first email goes. Businesses already emailed keep their follow ups.
+        n = con.execute("DELETE FROM leads WHERE status IN ('queued', 'blocked') AND first_sent_at IS NULL").rowcount
+        db.log_event(con, "queue_cleared", "%d leads removed" % n)
+        return {"ok": True, "message": "Removed %d lead%s that hadn't been emailed yet. Drop a new file in to start fresh." % (n, "" if n == 1 else "s")}
     if path == "/api/inbox-resume":
         key = str(body.get("key") or "")
         if not settings().inbox(key):

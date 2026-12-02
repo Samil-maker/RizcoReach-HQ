@@ -33,6 +33,7 @@ class Lock:
 
     MESSAGES = {"send": "Another send is already running (maybe the 8:00 job). Let it finish, or stop it first.",
                 "auto": "The hourly job is already running."}
+    # Each inbox sends in its own run, with its own lock: "send-inbox2" while inbox2 is sending.
 
     def __init__(self, name: str = "send"):
         self.name = name
@@ -46,6 +47,8 @@ class Lock:
             fcntl.flock(self.f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.f.close()
+            if self.name.startswith("send-"):
+                raise SystemExit("%s is already sending." % self.name[5:])
             raise SystemExit(self.MESSAGES.get(self.name, "Already running."))
         self.f.write(str(os.getpid()))
         self.f.flush()
@@ -68,6 +71,38 @@ class Lock:
                 return True
             fcntl.flock(f, fcntl.LOCK_UN)
         return False
+
+
+def inbox_lock(key: str) -> str:
+    return "send-" + key
+
+
+def sending(key: Optional[str] = None) -> bool:
+    """Is anything sending (the 8:00 job or any inbox), or this inbox?"""
+    if key:
+        return Lock.held(inbox_lock(key))
+    return Lock.held("send") or any(Lock.held(inbox_lock("inbox%d" % n)) for n in range(1, 10))
+
+
+def spawn(key: str, fast: bool = False) -> bool:
+    """Starts this inbox's own send in the background (Send now on the dashboard, the 8:00 job, the hourly job).
+    caffeinate keeps the Mac awake while it sends. Its log is logs/send-<inbox>.log."""
+    import subprocess
+    import sys
+
+    from . import launchd
+
+    if sending(key):
+        return False
+    args = [sys.executable, str(config.ROOT / "run.py"), "send", "--inbox", key] + (["--fast"] if fast else [])
+    if launchd.IS_MAC:
+        args = ["/usr/bin/caffeinate", "-i"] + args
+    config.logs_dir().mkdir(parents=True, exist_ok=True)
+    out = open(config.logs_dir() / ("send-%s.log" % key), "a")
+    env = dict(os.environ, OUTREACH_JUST_UPDATED="1")  # the 8:00 job updates first; an inbox's own send never does
+    subprocess.Popen(args, cwd=str(config.ROOT), stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                     start_new_session=True, env=env)
+    return True
 
 
 # ----------------------------------------------------------------------------- composing
@@ -136,9 +171,11 @@ def recheck(con, lead) -> Optional[str]:
 # ----------------------------------------------------------------------------- the run
 
 class SendRun:
-    def __init__(self, con, settings: Settings, dry_run: bool = False, limit: Optional[int] = None, fast: bool = False):
+    def __init__(self, con, settings: Settings, dry_run: bool = False, limit: Optional[int] = None, fast: bool = False,
+                 only: Optional[str] = None):
         self.con = con
         self.s = settings
+        self.only = only   # one inbox's own run (inbox2): its own queue and pace, nobody else's
         self.dry = dry_run
         self.limit = limit
         self.fast = fast
@@ -148,7 +185,7 @@ class SendRun:
     # -- checks before anything is sent
     def ready_inboxes(self) -> List[Inbox]:
         con, ok = self.con, []
-        for inbox in self.s.inboxes:
+        for inbox in self.mine():
             if not inbox.can_login:
                 log("%s: no App Password or Google sign in in .env, skipping this inbox" % inbox.email)
                 continue
@@ -171,12 +208,18 @@ class SendRun:
                        " (the DNS lookup failed: is the internet on?)" if rep.lookup_failed else ""))
         return ok
 
+    def mine(self) -> List[Inbox]:
+        return [i for i in self.s.inboxes if not self.only or i.key == self.only]
+
     def check_replies(self, why: str = "") -> None:
-        if self.dry or not any(i.has_imap for i in self.s.inboxes):
+        if self.dry or not any(i.has_imap for i in self.mine()):
             return
         log("Checking replies%s..." % (" (" + why + ")" if why else ""))
         try:
-            replies.check_all(self.con, self.s, log=lambda m: log(m.strip()))
+            if self.only:  # its own inbox only: the other inboxes' runs check theirs
+                replies.check_inbox(self.con, self.s, self.s.inbox(self.only), log=lambda m: log(m.strip()))
+            else:
+                replies.check_all(self.con, self.s, log=lambda m: log(m.strip()))
         except Exception as e:  # noqa: BLE001 - sending carries on, replies are checked again later
             log("Could not check replies: %s" % e)
         self.last_reply_check = clock.now()
@@ -277,7 +320,7 @@ class SendRun:
 
     def fast_switched_on(self) -> bool:
         """You pressed "Send the rest now" on the dashboard while this was running."""
-        return not self.fast and not self.dry and schedule.fast_today(self.con)
+        return not self.fast and not self.dry and schedule.fast_today(self.con, self.only)
 
     def sleep_until(self, when) -> None:
         while True:
@@ -319,7 +362,7 @@ class SendRun:
             for result in importer.import_pending(con, log=lambda *m: log(" ".join(str(x) for x in m).strip())):
                 for line in importer.summary_lines(result):
                     log(line.strip())
-        inboxes = s.inboxes if self.dry else self.ready_inboxes()
+        inboxes = self.mine() if self.dry else self.ready_inboxes()
         if not inboxes:
             log("No inbox is ready to send.")
             return 0
@@ -328,7 +371,7 @@ class SendRun:
             return 0
 
         day = today if schedule.is_send_day(today) else schedule.next_send_day(today)
-        if not self.dry and schedule.fast_today(con):
+        if not self.dry and schedule.fast_today(con, self.only):
             self.fast = True
         plan = schedule.plan(con, s, day, inboxes, self.limit, preview=self.dry)
         if self.dry:
@@ -343,6 +386,8 @@ class SendRun:
             """Today's remaining emails, spread over the rest of the day. Picks up leads you added since."""
             left = None if self.limit is None else max(0, self.limit - self.sent)
             fresh = plan if first else schedule.plan(con, s, day, inboxes, left)
+            if not self.dry:
+                self.claim(fresh)
             begin = max(clock.now(), clock.at(day, *schedule.START)) + timedelta(seconds=random.uniform(0, 120 if first else 20))
             end = clock.at(day, *schedule.LAST_PLANNED)
             gap = schedule.FAST_GAP_SECONDS if self.fast else schedule.MIN_GAP_SECONDS
@@ -433,6 +478,7 @@ class SendRun:
             if result == "stop_inbox":
                 queues[key].clear()
                 targets[key].clear()
+                self.con.execute("UPDATE leads SET inbox=NULL WHERE status='queued' AND first_sent_at IS NULL AND inbox=?", (key,))
                 continue
             if result == "sent":
                 last_send = clock.now()
@@ -452,8 +498,30 @@ class SendRun:
         self.finish()
         return self.sent
 
+    def claim(self, fresh: Dict) -> None:
+        """New leads in this run's plan are this inbox's until it sends them, so another inbox's run never sends
+        them too. One another inbox claimed first drops out of this plan."""
+        for k, v in fresh.items():
+            keep = []
+            for lead, step in v["items"]:
+                if step == 0:
+                    got = self.con.execute("UPDATE leads SET inbox=? WHERE id=? AND status='queued' AND (inbox IS NULL OR inbox=?)",
+                                           (k, lead["id"], k)).rowcount
+                    if not got:
+                        continue
+                keep.append((lead, step))
+            v["items"] = keep
+
+    def release(self) -> None:
+        """Leads this run claimed and didn't send go back to the shared queue."""
+        keys = [i.key for i in self.mine()]
+        if keys and not self.dry:
+            self.con.execute("UPDATE leads SET inbox=NULL WHERE status='queued' AND first_sent_at IS NULL AND inbox IN (%s)"
+                             % ",".join("?" * len(keys)), keys)
+
     def finish(self) -> None:
         """After the last send: one more reply check, then today's report."""
+        self.release()
         self.check_replies("end of day")
         from . import report
 

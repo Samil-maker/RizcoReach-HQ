@@ -95,3 +95,42 @@ def test_your_own_limit_for_each_inbox_and_no_means_no_for_both(project, con, fa
     ok, _ = actions.mark(con, "bloomnails@gmail.com", "no")
     assert ok and {r["status"] for r in con.execute("SELECT status FROM leads WHERE email='bloomnails@gmail.com'")} == {"opted_out"}
     assert db.lead_by_email(con, "info@glowsalon.ae", "booking")["campaign"] == "booking"
+
+
+def test_each_inbox_sends_its_own_queue(project, con, smtp, dns_pass, fake_clock, monkeypatch):
+    """Two inboxes sending the same campaign, each in its own run: no lead goes out twice, and Send now is per inbox."""
+    from outreach import dashboard, sender
+
+    env = dict(ENV, INBOX2_EMAIL="samil.rizcoreach@gmail.com", INBOX2_APP_PASSWORD="abcdefghijklmnop")
+    (project / ".env").write_text("".join("%s=%s\n" % kv for kv in env.items()))
+    s = config.load_settings(env)
+    db.set_state(con, "approved", {"at": clock.iso()})
+    for n in range(6):
+        con.execute("INSERT INTO leads(email, business, segment, status, next_step, imported_at, mx_status) "
+                    "VALUES(?, ?, 'B', 'queued', 0, '2026-12-02', 'ok')", ("owner%d@shop%d.ae" % (n, n), "Shop %d" % n))
+    fake_clock.set(datetime(2026, 12, 2, 10, 0, tzinfo=clock.TZ))
+    # inbox1's run plans and claims; inbox2's run, at the same time, never gets the same leads.
+    one = sender.SendRun(con, s, only="inbox1")
+    plan1 = schedule.plan(con, s, clock.today(), [s.inbox("inbox1")], 3)
+    one.claim(plan1)
+    plan2 = schedule.plan(con, s, clock.today(), [s.inbox("inbox2")])
+    ids1 = {l["id"] for l, _ in plan1["inbox1"]["items"]}
+    ids2 = {l["id"] for l, _ in plan2["inbox2"]["items"]}
+    assert len(ids1) == 3 and len(ids2) == 3 and not ids1 & ids2
+    one.release()
+    assert con.execute("SELECT COUNT(*) FROM leads WHERE inbox IS NOT NULL").fetchone()[0] == 0, "unsent leads go back"
+    # Send now on inbox2 only: its own run, fast.
+    started = []
+    monkeypatch.setattr(sender, "spawn", lambda key, fast=False: started.append((key, fast)) or True)
+    r = dashboard.post("/api/inbox-send", {"key": "inbox2"}, b"", {})
+    assert r["ok"] and started == [("inbox2", True)] and schedule.fast_today(con, "inbox2") and not schedule.fast_today(con, "inbox1")
+    # Clear the queue: everything not emailed yet goes; a business already emailed keeps its follow ups.
+    con.execute("UPDATE leads SET status='active', first_sent_at='2026-12-01T10:00:00+04:00' WHERE email='owner0@shop0.ae'")
+    r = dashboard.post("/api/clear-queue", {}, b"", {})
+    assert r["ok"] and "Removed 5 leads" in r["message"]
+    assert [x[0] for x in con.execute("SELECT email FROM leads")] == ["owner0@shop0.ae"]
+    # 500 a day for a new inbox: your number wins, the ramp stops.
+    db.set_state(con, "warmup_start:inbox2", "2026-12-01")
+    assert schedule.limits(con, config.load_settings(setup_wizard.read_env()).inbox("inbox2"), clock.today())["cap"] == 5
+    assert dashboard.post("/api/inbox-limit", {"key": "inbox2", "limit": "500", "skip_ramp": True}, b"", {})["ok"]
+    assert schedule.limits(con, config.load_settings(setup_wizard.read_env()).inbox("inbox2"), clock.today())["cap"] == 500

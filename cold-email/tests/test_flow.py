@@ -398,12 +398,15 @@ def test_hourly_job_starts_the_sender_when_there_is_more_to_send(project, con, s
 
     started = []
     monkeypatch.setattr(launchd, "IS_MAC", True)
-    monkeypatch.setattr(launchd, "start_now", lambda: started.append(clock.now()) or True)
+    monkeypatch.setattr(sender, "spawn", lambda key, fast=False: started.append(key) or True)
     add_leads(con, 2)
     fake_clock.set(datetime(2026, 11, 9, 13, 0, tzinfo=clock.TZ))
     assert not cli.start_sending_if_needed(con, settings)                 # not approved yet
     approve(con)
-    assert cli.start_sending_if_needed(con, settings) and len(started) == 1
+    assert cli.start_sending_if_needed(con, settings) and started == ["inbox1"], "the inbox's own send"
+    with sender.Lock(sender.inbox_lock("inbox1")):
+        assert not cli.start_sending_if_needed(con, settings), "already sending: left alone"
+        assert sender.sending("inbox1") and sender.sending() and not sender.sending("inbox2")
     fake_clock.set(datetime(2026, 11, 9, 22, 50, tzinfo=clock.TZ))
     assert not cli.start_sending_if_needed(con, settings)                 # too late today
     fake_clock.set(datetime(2026, 11, 14, 11, 0, tzinfo=clock.TZ))
