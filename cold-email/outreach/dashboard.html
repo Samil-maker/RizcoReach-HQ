@@ -320,7 +320,7 @@ async function loadOverview() {
   $("inboxes").replaceChildren(...o.inboxes.map((i) => el("tr", {},
     el("td", {}, i.email),
     el("td", {}, sendsPicker(i)),
-    el("td", {}, i.sent + " / " + i.cap),
+    el("td", {}, i.sent + " / " + i.cap + " ", limitPicker(i)),
     el("td", { class: "note" }, i.paused ? el("span", {}, el("b", {}, "Paused: "), i.paused + " ",
       el("button", { class: "btn", onclick: () => resumeInbox(i) }, "Resume")) : i.status),
     el("td", { class: "note" }, i.warm_sent ? i.warm_sent + " sent, " + i.warm_spam + " of " + i.warm_checked + " landed in Spam" : (o.inboxes.length < 2 ? "starts with 2 inboxes" : "none yet")))));
@@ -421,6 +421,17 @@ $("repliesBtn").onclick = async () => {
 $("reportBtn").onclick = async () => { const r = await api("/api/report"); openModal("Today's report", el("pre", { class: "text" }, r.text)); };
 const SENDS = [["website", "Website"], ["ads", "Meta ads"], ["website,ads", "Website and Meta ads"], ["booking", "Elheen"],
   ["website,booking", "Website and Elheen"], ["website,ads,booking", "All three"]];
+function limitPicker(i) {
+  const box = el("input", { type: "number", min: "1", max: "500", value: String(i.limit), title: "Emails a day from this inbox",
+    style: "width:5.5em;padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2)" });
+  box.onchange = async () => {
+    const r = await post("/api/inbox-limit", { key: i.key, limit: box.value });
+    toast(r.message || "Saved");
+    refresh();
+  };
+  return el("label", { class: "small muted" }, "a day: ", box);
+}
+
 async function resumeInbox(i) {
   const r = await post("/api/inbox-resume", { key: i.key });
   toast(r.message || "Done");
