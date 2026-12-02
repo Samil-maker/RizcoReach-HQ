@@ -106,6 +106,9 @@ def exchange(client_id: str, client_secret: str, code: str, redirect_uri: str, v
                   "grant_type": "authorization_code", "redirect_uri": redirect_uri})
     refresh = data.get("refresh_token") or ""
     email = _email_from_id_token(data.get("id_token") or "")
+    if "https://mail.google.com/" not in str(data.get("scope") or "https://mail.google.com/").split():
+        raise OAuthError("the box giving access to Gmail wasn't ticked on Google's screen, so it can't send. Press Connect "
+                         "with Google again and tick \"Read, compose, send and permanently delete all your email from Gmail\"")
     if not refresh:
         raise OAuthError("Google didn't give a refresh token. Remove the app's access at myaccount.google.com/permissions and connect again")
     if not email:
@@ -150,13 +153,47 @@ def login_smtp(server, inbox) -> None:
 
     for attempt in range(2):
         token = token_for(inbox)
+        said = []
+
+        def answer(challenge=None):
+            # The first answer is the sign in. When Gmail refuses it, it sends back why (a challenge) and waits for an
+            # empty answer; then it says no with a code smtplib can take for yes (503). Only 235 means signed in.
+            if challenge is None:
+                return xoauth2(inbox.username, token)
+            said.append(challenge)
+            return ""
+
         try:
-            server.auth("XOAUTH2", lambda challenge=None: xoauth2(inbox.username, token), initial_response_ok=True)
-            return
-        except smtplib.SMTPAuthenticationError:
+            code, resp = server.auth("XOAUTH2", answer, initial_response_ok=True)
+            if code == 235:
+                return
+            raise smtplib.SMTPAuthenticationError(code, _refusal(said, resp))
+        except smtplib.SMTPAuthenticationError as e:
             forget(inbox.email)
             if attempt:
-                raise
+                raise smtplib.SMTPAuthenticationError(e.smtp_code, _refusal(said, e.smtp_error))
+
+
+NO_MAIL_SCOPE = ("Gmail refused the Google sign in. Usually the box giving access to Gmail (\"Read, compose, send and "
+                 "permanently delete all your email\") wasn't ticked on Google's screen. Press Connect with Google again for "
+                 "this inbox and tick it")
+
+
+def _refusal(said, resp) -> bytes:
+    """Gmail's reason, in words. Its challenge is base64 JSON such as {"status":"400","schemes":"Bearer","scope":...}."""
+    for c in said:
+        try:
+            raw = c if isinstance(c, (bytes, str)) else b""
+            info = json.loads(base64.b64decode(raw).decode() if raw else "{}")
+        except Exception:  # noqa: BLE001
+            try:
+                info = json.loads(raw)
+            except Exception:  # noqa: BLE001
+                info = {}
+        if info.get("status") in ("400", "401", "403"):
+            return NO_MAIL_SCOPE.encode()
+    text = resp.decode("utf-8", "replace") if isinstance(resp, bytes) else str(resp or "")
+    return ("%s (%s)" % (NO_MAIL_SCOPE, text) if text else NO_MAIL_SCOPE).encode()
 
 
 def login_imap(conn, inbox) -> None:

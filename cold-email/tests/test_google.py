@@ -93,3 +93,38 @@ def test_connect_with_google_from_the_dashboard(project, smtp, dns_pass, fake_cl
     r3 = dashboard.google_start("website", False)
     assert "access_denied" in dashboard.google_finish({"state": r3["state"], "error": "access_denied"})["message"]
     google_oauth.forget("new.one@gmail.com")
+
+
+def test_a_refused_google_sign_in_is_caught_and_explained(project, smtp, monkeypatch):
+    """Gmail refuses a token without Gmail access in a way smtplib takes for yes: it must not be taken for a sign in."""
+    monkeypatch.setattr(google_oauth, "_post", lambda data: {"access_token": "no-gmail-scope", "expires_in": 3600})
+    env = dict(ENV, INBOX1_APP_PASSWORD="", INBOX1_REFRESH_TOKEN="refresh-1", GOOGLE_CLIENT_ID="cid.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET="s3cret-value")
+    inbox = config.load_settings(env).inboxes[0]
+    google_oauth.forget(inbox.email)
+    msg = mailer.build(inbox, "Samil", "owner@shop.ae", "Hi", "Hello", mailer.new_message_id(inbox))
+    try:
+        mailer.send(inbox, msg)
+        raise AssertionError("it sent without signing in")
+    except mailer.SendError as e:
+        assert e.kind == "auth" and "box giving access to Gmail" in str(e)
+    assert smtp.outbox == []
+    try:
+        mailer.login_test(inbox)
+        raise AssertionError("adding the inbox must fail too")
+    except mailer.SendError as e:
+        assert e.kind == "auth" and "Connect with Google again" in str(e)
+    google_oauth.forget(inbox.email)
+
+
+def test_connecting_without_ticking_gmail_access_says_so(monkeypatch):
+    monkeypatch.setattr(google_oauth, "_post", lambda data: {"access_token": "t", "refresh_token": "r", "scope": "openid https://www.googleapis.com/auth/userinfo.email",
+                                                              "id_token": id_token("elheen.com@gmail.com")})
+    try:
+        google_oauth.exchange("cid", "s", "code", "http://127.0.0.1:8321/", "v")
+        raise AssertionError("connected without Gmail access")
+    except google_oauth.OAuthError as e:
+        assert "wasn't ticked" in str(e)
+    monkeypatch.setattr(google_oauth, "_post", lambda data: {"access_token": "t", "refresh_token": "r", "scope": "https://mail.google.com/ openid",
+                                                              "id_token": id_token("elheen.com@gmail.com")})
+    assert google_oauth.exchange("cid", "s", "code", "http://127.0.0.1:8321/", "v") == ("elheen.com@gmail.com", "r")
+    google_oauth.forget("elheen.com@gmail.com")
