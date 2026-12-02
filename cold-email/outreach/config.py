@@ -272,7 +272,8 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
             dkim_selector=get(p + "DKIM_SELECTOR"),
             save_to_sent=_yes(env.get(p + "SAVE_TO_SENT"), False),
         )
-        inbox.daily_limit = min(inbox.cap_override or s.daily_limit, s.daily_limit)
+        # Its own limit (the Inboxes table on the dashboard), else the one for every inbox (Controls).
+        inbox.daily_limit = min(inbox.cap_override or s.daily_limit, MAX_DAILY_LIMIT)
         inbox.campaigns = campaigns_from(get(p + "CAMPAIGN") or "website")
         inbox.refresh_token = get(p + "REFRESH_TOKEN")
         inbox.oauth_client = (get("GOOGLE_CLIENT_ID"), get("GOOGLE_CLIENT_SECRET"))

@@ -8,16 +8,16 @@ from typing import Any, Optional
 
 from . import clock, config
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS leads (
+LEADS_TABLE = """
+CREATE TABLE IF NOT EXISTS {name} (
     id INTEGER PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
     business_name TEXT,          -- as it came in the file
     business TEXT,               -- cleaned, the way you'd type it in an email
     first_name TEXT,
     website TEXT, instagram TEXT, phone TEXT, niche TEXT, area TEXT, address TEXT,
     source TEXT, notes TEXT,
-    campaign TEXT DEFAULT 'website',  -- website or ads
+    campaign TEXT DEFAULT 'website',  -- website, ads or booking: a business can be in more than one, once each
     segment TEXT,                -- website: A, B, C. Meta ads: N, G. Or SKIP
     segment_reason TEXT,
     observation TEXT,            -- the true line about their site (segment C)
@@ -35,8 +35,12 @@ CREATE TABLE IF NOT EXISTS leads (
     waiting_on_me INTEGER DEFAULT 0,
     outcome TEXT,                -- client or lost, set by you with "run.py mark"
     stop_reason TEXT,
-    import_file TEXT, imported_at TEXT, raw_json TEXT
+    import_file TEXT, imported_at TEXT, raw_json TEXT,
+    UNIQUE(email, campaign)
 );
+"""
+
+SCHEMA = LEADS_TABLE.format(name="leads") + """
 CREATE INDEX IF NOT EXISTS leads_status ON leads(status);
 
 CREATE TABLE IF NOT EXISTS messages (
@@ -99,6 +103,8 @@ def connect(path: Optional[Path] = None) -> sqlite3.Connection:
     columns = {r["name"] for r in con.execute("PRAGMA table_info(leads)")}
     if "campaign" not in columns:  # added with the Meta ads campaign
         con.execute("ALTER TABLE leads ADD COLUMN campaign TEXT DEFAULT 'website'")
+    if "UNIQUE(email, campaign)" not in _leads_sql(con):
+        _one_record_per_campaign(con, path)
     if not get_state(con, "six_follow_ups"):
         # The sequence used to stop after follow up 2 (day 7). Leads that finished that way, with no reply,
         # carry on with follow up 3 on day 14 (or today if that's already past).
@@ -110,6 +116,38 @@ def connect(path: Optional[Path] = None) -> sqlite3.Connection:
         )
         set_state(con, "six_follow_ups", True)
     return con
+
+
+def _leads_sql(con) -> str:
+    row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='leads'").fetchone()
+    return row["sql"] if row else ""
+
+
+def _one_record_per_campaign(con, path: Path) -> None:
+    """Databases from before a business could be in two campaigns (RizcoReach and Elheen) had one record per email
+    address. The table is rebuilt with one record per address and campaign. A copy of the database is kept first."""
+    backup = path.with_name(path.stem + ".before-campaign-pairs" + path.suffix)
+    if not backup.exists():
+        out = sqlite3.connect(str(backup))
+        con.backup(out)
+        out.close()
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        if "UNIQUE(email, campaign)" in _leads_sql(con):  # another job did it while we waited
+            con.execute("COMMIT")
+            return
+        con.execute("DROP TABLE IF EXISTS leads_new")
+        con.execute(LEADS_TABLE.format(name="leads_new"))
+        new_cols = {r["name"] for r in con.execute("PRAGMA table_info(leads_new)")}
+        cols = ", ".join(r["name"] for r in con.execute("PRAGMA table_info(leads)") if r["name"] in new_cols)
+        con.execute("INSERT INTO leads_new(%s) SELECT %s FROM leads" % (cols, cols))
+        con.execute("DROP TABLE leads")
+        con.execute("ALTER TABLE leads_new RENAME TO leads")
+        con.execute("CREATE INDEX IF NOT EXISTS leads_status ON leads(status)")
+        con.execute("COMMIT")
+    except Exception:
+        con.execute("ROLLBACK")
+        raise
 
 
 def get_state(con: sqlite3.Connection, key: str, default: Any = None) -> Any:
@@ -141,8 +179,11 @@ def lead(con: sqlite3.Connection, lead_id: int) -> Optional[sqlite3.Row]:
     return con.execute("SELECT * FROM leads WHERE id=?", (lead_id,)).fetchone()
 
 
-def lead_by_email(con: sqlite3.Connection, email: str) -> Optional[sqlite3.Row]:
-    return con.execute("SELECT * FROM leads WHERE email=?", (email.strip().lower(),)).fetchone()
+def lead_by_email(con: sqlite3.Connection, email: str, campaign: Optional[str] = None) -> Optional[sqlite3.Row]:
+    """The lead with this address. In two campaigns, the one waiting on you or that replied last comes first."""
+    q = "SELECT * FROM leads WHERE email=?" + (" AND campaign=?" if campaign else "")
+    q += " ORDER BY waiting_on_me DESC, COALESCE(replied_at, '') DESC, id LIMIT 1"
+    return con.execute(q, (email.strip().lower(),) + ((campaign,) if campaign else ())).fetchone()
 
 
 def update_lead(con: sqlite3.Connection, lead_id: int, **fields: Any) -> None:

@@ -211,14 +211,24 @@ def due_follow_ups(con, inbox_key: str, day: date) -> List:
     ).fetchall()
 
 
-def new_leads(con, limit: int) -> List:
+def new_leads(con, limit: int, campaign: Optional[str] = None) -> List:
     if limit <= 0:
         return []
+    by = " AND COALESCE(campaign, 'website')=?" if campaign else ""
     return con.execute(
-        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G', 'K') AND COALESCE(mx_status, '')!='none' "
-        "ORDER BY CASE segment WHEN 'A' THEN 0 WHEN 'N' THEN 1 WHEN 'B' THEN 2 WHEN 'G' THEN 3 ELSE 4 END, imported_at, id LIMIT ?",
-        (limit,),
+        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G', 'K') AND COALESCE(mx_status, '')!='none'" + by +
+        " ORDER BY CASE segment WHEN 'A' THEN 0 WHEN 'N' THEN 1 WHEN 'B' THEN 2 WHEN 'G' THEN 3 ELSE 4 END, imported_at, id LIMIT ?",
+        ((campaign,) if campaign else ()) + (limit,),
     ).fetchall()
+
+
+TWIN_GAP_DAYS = 2   # a business in two campaigns never gets both first emails within 2 days
+
+
+def _recently_emailed(con, day: date) -> set:
+    since = (day - timedelta(days=TWIN_GAP_DAYS)).isoformat()
+    return {r[0] for r in con.execute("SELECT DISTINCT to_email FROM messages WHERE kind='campaign' AND sent_date>? "
+                                      "AND status IN ('sent', 'bounced')", (since,))}
 
 
 def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = None, limit: Optional[int] = None,
@@ -238,7 +248,13 @@ def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = No
     if limit is not None:
         used = sum(len(v["items"]) for v in out.values())
         total_room = max(0, min(total_room, limit - used))
-    candidates = [l for l in new_leads(con, total_room * 3 + 30) if not suppression.is_suppressed(l["email"], entries)]
+    # New leads for each campaign an inbox with room sends, so one campaign's queue never crowds out another's.
+    wanted = sorted({c for k, v in out.items() if room[k] > 0 for c in v["inbox"].campaigns})
+    pool = [l for c in wanted for l in new_leads(con, total_room * 3 + 30, c)]
+    pool.sort(key=lambda l: ({"A": 0, "N": 1, "B": 2, "G": 3}.get(l["segment"], 4), l["imported_at"] or "", l["id"]))
+    candidates = [l for l in pool if not suppression.is_suppressed(l["email"], entries)]
+    busy = _recently_emailed(con, day)   # a business that just heard from one campaign waits before the other
+    busy.update(l["email"] for v in out.values() for l, _ in v["items"])
     approved = set(config.CAMPAIGNS) if preview else {c for c in config.CAMPAIGNS if campaign_approved(con, c)}
     order = list(room)
     placed = 0
@@ -248,11 +264,14 @@ def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = No
         campaign = lead_campaign(lead)
         if campaign not in approved:
             continue  # this campaign's emails haven't been approved yet
+        if lead["email"] in busy:
+            continue  # it heard from the other campaign in the last 2 days (or does today): it waits
         fits = [k for k in order if room[k] > 0 and campaign in out[k]["inbox"].campaigns]
         if not fits:
             continue  # no inbox with room sends this campaign
         key = max(fits, key=lambda k: room[k])
         out[key]["items"].append((lead, 0))
+        busy.add(lead["email"])
         out[key]["new"] += 1
         room[key] -= 1
         placed += 1

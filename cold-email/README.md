@@ -51,8 +51,11 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
   signed Elheen, never mentioning RizcoReach or websites), its own six follow ups and its own reply drafts. It only
   goes out from an inbox set to send Elheen emails: **Add an inbox** with elheen.com@gmail.com and choose
   **Elheen emails**. Drop a lead file and pick **Elheen** (a file named with "elheen" or "booking" picks it by itself).
-  Elheen emails stay off until you read them and press **Approve Elheen emails** under Campaigns. Each business gets
-  one campaign only, so nobody hears from RizcoReach and Elheen about the same thing. The name in the emails is
+  Elheen emails stay off until you read them and press **Approve Elheen emails** under Campaigns. Once an inbox sends Elheen,
+  every website lead you import also goes in the Elheen campaign (`ELHEEN_TOO=no` in `.env` turns that off): each
+  business hears from RizcoReach about a website, from your inbox, and from Elheen about bookings, from the Elheen
+  inbox, never both within 2 days. Set each inbox's own **a day** number in the Inboxes table (for example 100 and
+  100) to split the day between them. Saying no to either stops both. The name in the emails is
   `BOOKING_BRAND` in `.env` (Elheen unless you change it).
 - **More emails a day:** make a new Gmail account, then **Add an inbox** on the dashboard, choose what it sends
   and press **Connect with Google**: pick the account, press Allow. No 2-Step Verification, no App Password (new

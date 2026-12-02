@@ -19,6 +19,11 @@ MARKS = {
 }
 
 
+def _all_campaigns(con, lead):
+    """This business in every campaign it's in (RizcoReach and Elheen are two records for one address)."""
+    return con.execute("SELECT * FROM leads WHERE email=?", (lead["email"],)).fetchall()
+
+
 def mark(con, email: str, what: str, note: Optional[str] = None) -> Tuple[bool, str]:
     """(done, message for you)."""
     lead = db.lead_by_email(con, email or "")
@@ -37,15 +42,18 @@ def mark(con, email: str, what: str, note: Optional[str] = None) -> Tuple[bool, 
         db.update_lead(con, lead["id"], status="replied", reply_class="not_now", waiting_on_me=0,
                        replied_at=lead["replied_at"] or clock.iso(), stop_reason="not now (marked by you)", next_due=check_in)
     elif what == "no":
-        db.update_lead(con, lead["id"], status="opted_out", reply_class="opt_out", waiting_on_me=0,
-                       stop_reason="said no (marked by you)", **stopped)
+        for twin in _all_campaigns(con, lead):
+            db.update_lead(con, twin["id"], status="opted_out", reply_class="opt_out", waiting_on_me=0,
+                           stop_reason="said no (marked by you)", **stopped)
         suppression.add(con, lead["email"], "said no")
     elif what == "handled":
         db.update_lead(con, lead["id"], waiting_on_me=0)
     elif what in ("client", "lost"):
         db.update_lead(con, lead["id"], outcome=what, waiting_on_me=0)
     elif what == "skip":
-        db.update_lead(con, lead["id"], status="skipped", stop_reason="skipped by you", **stopped)
+        for twin in _all_campaigns(con, lead):
+            if twin["status"] in ("queued", "active", "blocked"):
+                db.update_lead(con, twin["id"], status="skipped", stop_reason="skipped by you", **stopped)
     elif what == "requeue":
         if lead["first_sent_at"]:
             return False, "This lead has already been emailed, so it can't go back to the start."

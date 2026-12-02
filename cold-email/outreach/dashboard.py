@@ -156,7 +156,7 @@ def overview(con, s: config.Settings) -> Dict:
         lim = schedule.limits(con, i, today)
         w = warmup.summary(con, i.key)
         held = safety.inbox_paused(con, i.key)
-        inboxes.append({"key": i.key, "paused": held.get("reason", "") if held else "", "google": i.uses_google_login, "email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
+        inboxes.append({"key": i.key, "limit": i.daily_limit, "paused": held.get("reason", "") if held else "", "google": i.uses_google_login, "email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
                         "cap": lim["cap"], "warm_sent": w["sent"], "warm_spam": w["spam"], "warm_checked": w["checked"],
                         "sends": " and ".join(config.CAMPAIGNS[c] for c in i.campaigns), "campaigns": ",".join(i.campaigns)})
     campaigns = []
@@ -514,6 +514,17 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
     if path == "/api/google-start":
         campaign = body.get("campaign") if body.get("campaign") in ("website", "ads", "both", "booking") else "website"
         return google_start(campaign, bool(body.get("brand_new")))
+    if path == "/api/inbox-limit":
+        from .setup_wizard import write_env
+
+        key, limit = str(body.get("key") or ""), str(body.get("limit") or "").strip()
+        inbox = settings().inbox(key)
+        if not inbox:
+            return {"ok": False, "message": "No such inbox."}
+        if not limit.isdigit() or not 1 <= int(limit) <= config.MAX_DAILY_LIMIT:
+            return {"ok": False, "message": "Emails a day must be between 1 and %d." % config.MAX_DAILY_LIMIT}
+        write_env({key.upper() + "_DAILY_CAP": str(int(limit))})
+        return {"ok": True, "message": "%s sends up to %d a day (a brand new inbox still rises to it step by step)." % (inbox.email, int(limit))}
     if path == "/api/inbox-resume":
         key = str(body.get("key") or "")
         if not settings().inbox(key):
