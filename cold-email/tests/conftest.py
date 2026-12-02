@@ -101,7 +101,14 @@ class FakeSMTP:
         said = authobject()
         FakeSMTP.auths.append((mechanism, said))
         if mechanism != "XOAUTH2" or "auth=Bearer good-token" not in said:
+            if "auth=Bearer no-gmail-scope" in said:
+                # What Gmail does: the reason as a base64 JSON challenge, an empty answer, then 503 (smtplib's "yes").
+                import base64
+
+                assert authobject(base64.b64encode(b'{"status":"400","schemes":"Bearer","scope":"https://mail.google.com/"}')) == ""
+                return 503, b"5.5.1 Bad sequence of commands"
             raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+        return 235, b"2.7.0 Accepted"
 
     def send_message(self, msg):
         import smtplib
