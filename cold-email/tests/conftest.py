@@ -94,9 +94,15 @@ class FakeSMTP:
 
             raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
 
+    def ehlo_or_helo_if_needed(self):
+        self.said_hello = True
+
     def auth(self, mechanism, authobject, initial_response_ok=True):
         # Connect with Google: XOAUTH2 with the access token Google gave (good-token in the tests).
         import smtplib
+
+        if not getattr(self, "said_hello", False):  # what Gmail does: AUTH before EHLO is refused with 503
+            return 503, b"5.5.1 EHLO/HELO first. A mail transaction protocol command was issued out of sequence."
 
         said = authobject()
         FakeSMTP.auths.append((mechanism, said))

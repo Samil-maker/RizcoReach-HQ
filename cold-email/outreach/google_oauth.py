@@ -164,6 +164,8 @@ def login_smtp(server, inbox) -> None:
             return ""
 
         try:
+            # smtplib's login() says hello (EHLO) first by itself, auth() doesn't: Gmail then answers "EHLO/HELO first".
+            server.ehlo_or_helo_if_needed()
             code, resp = server.auth("XOAUTH2", answer, initial_response_ok=True)
             if code == 235:
                 return
