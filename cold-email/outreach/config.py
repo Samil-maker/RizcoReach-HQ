@@ -76,7 +76,9 @@ def campaigns_from(value: str) -> tuple:
     picked = tuple(c for c in CAMPAIGNS if c in [x.strip() for x in v.split(",")])
     return picked or ("website",)
 DEFAULT_WEBSITE_PRICE = 749   # AED, the website build (WEBSITE_PRICE in .env, or the dashboard)
-DEFAULT_ADS_PRICE = 850       # AED, the Meta ads setup fee and the monthly fee (ADS_SETUP_PRICE, ADS_MONTHLY_PRICE)
+DEFAULT_ADS_PRICE = 850       # AED, the Meta ads monthly fee (ADS_MONTHLY_PRICE)
+DEFAULT_ADS_SETUP = 0         # AED, the Meta ads setup fee (ADS_SETUP_PRICE): 0 = "No setup fee"
+DEFAULT_ADS_GUARANTEE_DAYS = 14   # no qualified lead in this many days and the fee is refunded (ADS_GUARANTEE_DAYS, 0 = none)
 DEFAULT_CARE_PRICE = 480      # AED a month, the SEO and management plan, only in reply drafts (CARE_PLAN_PRICE)
 
 PROVIDERS: Dict[str, dict] = {
@@ -183,8 +185,9 @@ class Settings:
     daily_limit: int = DEFAULT_DAILY_LIMIT
     website_price: int = DEFAULT_WEBSITE_PRICE
     care_price: int = DEFAULT_CARE_PRICE
-    ads_setup_price: int = DEFAULT_ADS_PRICE
+    ads_setup_price: int = DEFAULT_ADS_SETUP
     ads_monthly_price: int = DEFAULT_ADS_PRICE
+    ads_guarantee_days: int = DEFAULT_ADS_GUARANTEE_DAYS
     inboxes: List[Inbox] = field(default_factory=list)
     problems: List[str] = field(default_factory=list)   # must be fixed before sending
     warnings: List[str] = field(default_factory=list)   # worth knowing
@@ -196,6 +199,11 @@ class Settings:
 def _int(value: Optional[str]) -> Optional[int]:
     value = (value or "").strip()
     return int(value) if value.isdigit() else None
+
+
+def _or(value: Optional[int], default: int) -> int:
+    """A number from .env, where 0 is a real answer (no setup fee), else the default."""
+    return default if value is None else value
 
 
 def _yes(value: Optional[str], default: bool) -> bool:
@@ -236,7 +244,8 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
         daily_limit=min(_int(env.get("DAILY_LIMIT")) or DEFAULT_DAILY_LIMIT, MAX_DAILY_LIMIT),
         website_price=_int((env.get("WEBSITE_PRICE") or "").replace(",", "")) or DEFAULT_WEBSITE_PRICE,
         care_price=_int((env.get("CARE_PLAN_PRICE") or "").replace(",", "")) or DEFAULT_CARE_PRICE,
-        ads_setup_price=_int((env.get("ADS_SETUP_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
+        ads_setup_price=_or(_int((env.get("ADS_SETUP_PRICE") or "").replace(",", "")), DEFAULT_ADS_SETUP),
+        ads_guarantee_days=_or(_int(env.get("ADS_GUARANTEE_DAYS")), DEFAULT_ADS_GUARANTEE_DAYS),
         ads_monthly_price=_int((env.get("ADS_MONTHLY_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
         booking_brand=get("BOOKING_BRAND", "Elheen"),
         meeting_link=get("MEETING_LINK", DEFAULT_MEETING_LINK),

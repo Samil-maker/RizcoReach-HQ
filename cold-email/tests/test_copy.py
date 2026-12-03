@@ -155,32 +155,40 @@ def test_prices_come_from_settings():
     assert env_s.website_price == 2000 and env_s.care_price == 450
 
 
-def test_meta_ads_emails_sell_the_appointment_setters_and_state_the_real_price():
+def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_call():
     s = config.Settings(whatsapp="0501234567")
 
-    def ads(niche, business="Glow"):
-        return {"segment": "N", "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
+    def ads(niche, business="Glow", seg="N"):
+        return {"segment": seg, "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
                 "observation": "", "source": "", "instagram": "", "address": ""}
     for niche in ("Dental clinics", "Interior designers", "Gyms"):
-        subject, body, full = templates.first_email(ads(niche), "A", s)
-        assert "appointment setters call or WhatsApp" in body and "genuine and interested" in body
-        assert "It's a one time setup fee and then 850 AED a month" in body
-        assert "Nothing upfront" not in full and "first genuine lead" not in full and "free" not in full.lower()
-        prose = body.replace(s.meeting_link, " ").replace(s.form_link, " ")
-        assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(prose) < 80
-        # Book a call first (more meetings), the form second, then a question.
-        assert body.index("https://calendly.com/rizcoreachhq/30min") < body.index("https://www.rizcoreach.ae/contact")
-        assert body.rstrip().endswith("?")
+        for seg in "NG":
+            subject, body, full = templates.first_email(ads(niche, seg=seg), "A", s)
+            assert "Glow" in body.splitlines()[2], "the first line is about them"
+            assert "job seekers and suppliers instead of real customers" in body            # the pain
+            assert "our team calls every lead first and only passes on the ones ready to book" in body
+            assert "No setup fee and one flat monthly rate of 850 AED. No qualified lead in 14 days? Full refund" in body
+            assert "free" not in full.lower() and "Nothing upfront" not in full
+            prose = body.replace(s.meeting_link, " ").replace(s.form_link, " ")
+            assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(prose) < 80
+            # Book a call first (more meetings), the form second, then a question.
+            assert body.index("https://calendly.com/rizcoreachhq/30min") < body.index("https://www.rizcoreach.ae/contact")
+            assert body.rstrip().endswith("Which works better?")
     # Any other link in a first email is still refused.
     assert any("link" in p for p in templates.lint("Glow enquiries", "Hi there See https://other.example/x", "Hi there See https://other.example/x\n\n" + templates.OPT_OUT, 0)[0])
     b = templates.first_email(ads("Dental clinics"), "B", s)[1]
-    assert "AED" not in b and "appointment setters" in b            # B has no price
+    assert "AED" not in b and "No setup fee and one flat monthly rate. No qualified lead in 14 days? Full refund" in b  # B has no price
     d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
-    assert "one time setup fee of 850 AED and then 850 AED a month" in d and "call or WhatsApp every enquiry" in d
+    assert "There's no setup fee, just 850 AED a month and if you don't get a qualified lead in the first 14 days we refund our fee in full." in d
+    assert d.index("calendly.com") < d.index("rizcoreach.ae/contact") < d.index("WhatsApp us")
     q = templates.draft_reply("question", ads("Gyms"), "how much is it?", s)
-    assert "one time setup fee of 850 AED and then 850 AED a month" in q
-    env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900"})
-    assert (env_s.ads_setup_price, env_s.ads_monthly_price) == (1200, 900)
+    assert "There's no setup fee, just 850 AED a month" in q
+    # Your own numbers: a setup fee, a different price, no guarantee.
+    env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900", "ADS_GUARANTEE_DAYS": "0"})
+    assert (env_s.ads_setup_price, env_s.ads_monthly_price, env_s.ads_guarantee_days) == (1200, 900, 0)
+    body = templates.first_email(ads("Gyms"), "A", env_s)[1]
+    assert "A 1,200 AED setup fee and one flat monthly rate of 900 AED. Stop any time" in body and "refund" not in body
+    assert config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "0"}).ads_setup_price == 0
 
 
 def test_the_plan_line_shortens_before_dropping_the_area():

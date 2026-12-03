@@ -191,8 +191,11 @@ There is an empty template in `leads/sample/lead-template.csv`.
   running ads are skipped. Each inbox sends Website, Meta ads or both.
 - **Meta ads emails sell the appointment setters:** most agencies pass on every form fill, your appointment setters
   call or WhatsApp every enquiry first to check they're genuine and interested, and only qualified people reach the
-  business. The price is a one time setup fee, then a monthly fee: `ADS_SETUP_PRICE` and `ADS_MONTHLY_PRICE` in
-  `.env` (850 AED each unless you change them). Version A of the first email states it, version B doesn't.
+  business. Built on Alex Hormozi's cold outreach principles and your WhatsApp script: a first line about them, the
+  pain (ads that bring job seekers and suppliers), what we do about it (our team calls every lead first), the offer
+  with no risk (no setup fee, one flat monthly rate, no qualified lead in 14 days means a full refund), then one easy
+  step: book a call, or the form. `ADS_SETUP_PRICE` (0 = no setup fee), `ADS_MONTHLY_PRICE` (850) and
+  `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`. Version A of the first email states the price, B doesn't.
 - **Every day, Dubai time:** spread from 8:00 to 22:45, never two emails from one inbox within a
   minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).

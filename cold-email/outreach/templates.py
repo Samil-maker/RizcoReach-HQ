@@ -90,51 +90,60 @@ We redesign websites for {city} businesses at a fixed price with nothing upfront
 Want me to send you a few examples?""",
 }
 
-# Meta ads campaign. Sells what makes RizcoReach different: most agencies forward every form fill (job seekers,
-# suppliers, people who were never serious), our appointment setters call or WhatsApp every enquiry first to check it
-# is genuine and interested, and only qualified people reach the business. The price is one time setup fee, then a
-# monthly fee (ADS_SETUP_PRICE and ADS_MONTHLY_PRICE, 850 AED each by default). Nothing is free and there is no
-# pay later offer. Version A states the price, version B does not.
+# Meta ads campaign, built on Alex Hormozi's cold outreach principles and your own WhatsApp script:
+#   1. A first line about them (their business, no ads running), so it reads like it was written for them.
+#   2. A pain they already know: ads that bring job seekers and suppliers instead of customers.
+#   3. The value equation: the outcome they want (people ready to book), a high likelihood (our team calls every
+#      lead first), little effort or wait for them (we do the calling), and no risk (the guarantee).
+#   4. One easy next step: book a call first (more meetings), or the form. Short plain sentences, under 80 words.
+# Price: no setup fee unless ADS_SETUP_PRICE says so, one flat monthly rate (ADS_MONTHLY_PRICE), and the fee back if
+# there's no qualified lead in the first ADS_GUARANTEE_DAYS days. Version A states the price, version B doesn't.
 ADS_SUBJECT = "{subject_business} enquiries"
-ADS_PITCH = ("Most agencies pass on every form fill and many aren't serious. Our appointment setters "
-             "call or WhatsApp each one first to check they're genuine and interested")
+ADS_PAIN = "Most ads bring job seekers and suppliers instead of real customers"
+ADS_FIX = "So our team calls every lead first and only passes on the ones ready to book"
 # Two easy next steps, the call first (more meetings booked), the form second: MEETING_LINK and FORM_LINK in .env.
 # These two links are the only ones allowed in a cold email.
-ADS_ASK = "Book a quick call here {meeting_link}\n\nOr fill in this form and we'll reach out {form_link}\n\nWhich works better for you?"
-ADS_LINKS = "Book a quick call here {meeting_link} or fill in this form and our team will reach out {form_link}"
+ADS_ASK = "Book a call here {meeting_link}\n\nOr fill in this form and we'll call you {form_link}\n\nWhich works better?"
+ADS_LINKS = "Book a call here {meeting_link} or fill in this form and we'll call you {form_link}"
 ADS_OPEN = {
-    "N": "We were looking at {business}[[ in {area}]] and couldn't see any Facebook or Instagram ads running",
-    "G": "We came across {business}[[ in {area}]] and had a quick question about Facebook and Instagram ads",
+    "N": "We couldn't see any Facebook or Instagram ads for {business}",
+    "G": "Quick one about Facebook and Instagram ads for {business}",
 }
 for _seg, _open in ADS_OPEN.items():
-    FIRST_EMAIL[(_seg, "A")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n{ads_offer}\n\n%s" % (_open, ADS_PITCH, ADS_ASK)
-    FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s" % (_open, ADS_PITCH, ADS_ASK)
+    FIRST_EMAIL[(_seg, "A")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s\n\n{ads_offer}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_FIX, ADS_ASK)
+    FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s\n\n{ads_offer_plain}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_FIX, ADS_ASK)
 
+# Each follow up a different angle (Hormozi: keep adding value, never "just following up" twice).
 ADS_FOLLOW_UP = {
-    1: "Hi {greeting_name} just bringing this back up in case it got buried. " + ADS_LINKS + ". Whichever is easier for you",
-    2: "Hi {greeting_name} one more thought. Enquiries from ads go cold fast and a lot of them aren't serious. Our "
-       "appointment setters call or WhatsApp every one straight away so you only speak to people who are genuinely "
-       "interested. Want me to send the details?",
-    3: "Hi {greeting_name} just checking in. If getting more customers from Facebook and Instagram is on your mind we'd be "
-       "happy to show you how we'd set it up for {business}. " + ADS_LINKS + ".",
-    4: "Hi {greeting_name} we know things get busy so we'll keep this one short. Are more enquiries for {business} something "
-       "you're focused on in the next few months? A quick yes or not yet is perfect",
-    5: "Hi {greeting_name} checking in from RizcoReach. We'd still love to run Facebook and Instagram ads for {business} "
-       "with our appointment setters qualifying every enquiry. {ads_offer_sentence} " + ADS_LINKS + ".",
-    6: "Hi {greeting_name} we haven't heard back so this is our last email for now. If more genuine enquiries for "
+    # day 3: the risk reversal
+    1: "Hi {greeting_name} bringing this back up in case it got buried. You only hear from people ready to book and "
+       "{ads_guarantee_lower}. " + ADS_LINKS + ".",
+    # day 7: the pain, and speed
+    2: "Hi {greeting_name} one more thought. Leads from ads go cold within hours and most agencies just forward them. "
+       "Our team calls each one straight away so you only talk to people who want to book. Want to see how it would "
+       "work for {business}?",
+    # day 14: the effort they don't have to make
+    3: "Hi {greeting_name} just checking in. We handle the ads and the calls for {business}. You just take the "
+       "bookings. " + ADS_LINKS + ".",
+    # day 30: an easy yes or no
+    4: "Hi {greeting_name} we know things get busy so we'll keep this one short. Are more customers for {business} "
+       "something you're focused on in the next few months? A quick yes or not yet is perfect",
+    # day 60: the whole offer again
+    5: "Hi {greeting_name} checking in from RizcoReach. {ads_offer_sentence} {ads_guarantee}. " + ADS_LINKS + ".",
+    # day 90: the last one
+    6: "Hi {greeting_name} we haven't heard back so this is our last email for now. If more customers for "
        "{business} ever become a priority just reply here and we'll pick it up from there. Wishing you all the best",
 }
-ADS_HOW = ("We set up and run Facebook and Instagram ads for {business}. Our appointment setters call or WhatsApp every "
-           "enquiry to check they're genuine and interested, and only the qualified ones get passed to you on WhatsApp "
-           "or email, whichever you prefer.")
-ADS_DRAFT_INTERESTED = ("Thanks[[ {first_name}]]. Here's how it works in short. " + ADS_HOW + " It's a one time setup "
-                        "fee of {ads_setup} AED and then {ads_monthly} AED a month.\n\n[What's included and how soon the "
-                        "first leads come in]\n\nThe quickest way to get started is a short call. You can book it here "
-                        "{meeting_link}\n\nOr fill in this form and our team will reach out {form_link}\n\nOr WhatsApp us "
-                        "on {whatsapp}")
+ADS_HOW = ("We set up and run Facebook and Instagram ads for {business}. Our team calls or WhatsApps every lead to "
+           "check they're genuine and ready to book, and only those get passed to you on WhatsApp or email, whichever "
+           "you prefer.")
+ADS_DRAFT_INTERESTED = ("Thanks[[ {first_name}]]. Here's how it works in short. " + ADS_HOW + " {ads_price_line}"
+                        "\n\n[What's included and how soon the first leads come in]\n\nThe quickest way to get started "
+                        "is a short call. You can book it here {meeting_link}\n\nOr fill in this form and we'll call you "
+                        "{form_link}\n\nOr WhatsApp us on {whatsapp}")
 ADS_QUESTION_ANSWERS = [
     (r"how much|price|cost|charge|fee|rate|budget|\baed\b|pay|expensive|cheap",
-     "It's a one time setup fee of {ads_setup} AED and then {ads_monthly} AED a month. [Plus the ad budget they'd spend on Meta]"),
+     "{ads_price_line} [Plus the ad budget they'd spend on Meta]"),
     (r"result|how many|guarantee|leads|enquir|inquir|customers|bookings|work for",
      "[What results to expect and how soon, without promising numbers you can't back up]"),
     (r"how long|when|start|timeline|setup|set up",
@@ -342,6 +351,24 @@ def _we(observation: str) -> str:
     return observation
 
 
+def ads_values(settings: Settings) -> Dict[str, str]:
+    """The Meta ads offer in words: the price, and the guarantee."""
+    monthly, setup, days = settings.ads_monthly_price, settings.ads_setup_price, settings.ads_guarantee_days
+    fee = "No setup fee and" if not setup else "A {:,} AED setup fee and".format(setup)
+    guarantee = ("No qualified lead in %d days? Full refund" % days) if days else "Stop any time"
+    clause = ("if there's no qualified lead in %d days you get a full refund" % days) if days else "you can stop any time"
+    return {
+        "ads_offer": "{} one flat monthly rate of {:,} AED".format(fee, monthly),
+        "ads_offer_plain": "{} one flat monthly rate".format(fee),
+        "ads_offer_sentence": "{} one flat monthly rate of {:,} AED.".format(fee, monthly),
+        "ads_guarantee": guarantee,
+        "ads_guarantee_lower": clause,
+        "ads_price_line": ("There's no setup fee, just {:,} AED a month".format(monthly) if not setup else
+                           "It's {:,} AED to set up and then {:,} AED a month".format(setup, monthly))
+                          + (" and if you don't get a qualified lead in the first %d days we refund our fee in full." % days if days else "."),
+    }
+
+
 def lead_vars(lead, settings: Settings) -> Dict[str, str]:
     get = (lambda k: (lead[k] if k in lead.keys() else "") or "") if hasattr(lead, "keys") else (lambda k: lead.get(k) or "")
     business = get("business") or names.clean_business(get("business_name"))
@@ -367,8 +394,7 @@ def lead_vars(lead, settings: Settings) -> Dict[str, str]:
         "care_price": "{:,}".format(settings.care_price),
         "ads_setup": "{:,}".format(settings.ads_setup_price),
         "ads_monthly": "{:,}".format(settings.ads_monthly_price),
-        "ads_offer": "It's a one time setup fee and then {:,} AED a month".format(settings.ads_monthly_price),
-        "ads_offer_sentence": "It's a one time setup fee and then {:,} AED a month.".format(settings.ads_monthly_price),
+        **ads_values(settings),
         "brand": settings.booking_brand,
         # The name under the sender's: the booking system's for its emails, RizcoReach for the rest.
         "company": settings.booking_brand if campaign_of_values(lead) == "booking" else settings.company,
