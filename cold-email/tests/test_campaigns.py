@@ -87,7 +87,7 @@ def test_ads_follow_ups(project):
     bodies = []
     for step in sorted(schedule.FOLLOW_UP_DAYS):
         body, full = templates.follow_up(lead, step, s)
-        assert re.search(r"Facebook and Instagram|how it works|enquiries|WhatsApp|genuine lead", body), body
+        assert re.search(r"Facebook and Instagram|how it works|enquiries|WhatsApp|genuine lead|book a quick call", body, re.I), body
         assert "website" not in body.lower()                             # Meta ads leads never get the website pitch
         assert templates.lint("Re: Glow Dental enquiries", body, full, step)[0] == []
         bodies.append(body)

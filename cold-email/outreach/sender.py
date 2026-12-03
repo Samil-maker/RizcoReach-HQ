@@ -125,7 +125,7 @@ def compose(con, settings: Settings, inbox: Inbox, lead, step: int, variant: Opt
         text = full + "\n\n" + templates.quote(original, clock.parse(first["sent_at"]), settings.from_name, inbox.email)
         refs = [m["message_id"] for m in sent if m["message_id"]]
         in_reply_to = refs[-1] if refs else None
-    problems, warnings = templates.lint(subject, body, full, step)
+    problems, warnings = templates.lint(subject, body, full, step, templates.allowed_links(settings))
     return {"subject": subject, "body": body, "full": full, "text": text, "variant": variant,
             "in_reply_to": in_reply_to, "refs": refs, "problems": problems, "warnings": warnings}
 
