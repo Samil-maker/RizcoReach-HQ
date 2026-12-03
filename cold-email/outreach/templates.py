@@ -15,7 +15,7 @@ import re
 from datetime import datetime
 from typing import Dict, List, Optional, Tuple
 
-from . import names
+from . import config, names
 from .config import Settings
 
 SUBJECT = "{subject_business} website"
@@ -96,9 +96,12 @@ Want me to send you a few examples?""",
 # monthly fee (ADS_SETUP_PRICE and ADS_MONTHLY_PRICE, 850 AED each by default). Nothing is free and there is no
 # pay later offer. Version A states the price, version B does not.
 ADS_SUBJECT = "{subject_business} enquiries"
-ADS_PITCH = ("Most agencies just pass on every form fill and a lot of those aren't serious. Our appointment setters "
-             "call or WhatsApp each one first to check they're genuine and interested. You only speak to real customers")
-ADS_ASK = "Want me to send you a quick explanation of how it works?"
+ADS_PITCH = ("Most agencies pass on every form fill and many aren't serious. Our appointment setters "
+             "call or WhatsApp each one first to check they're genuine and interested")
+# Two easy next steps, the call first (more meetings booked), the form second: MEETING_LINK and FORM_LINK in .env.
+# These two links are the only ones allowed in a cold email.
+ADS_ASK = "Book a quick call here {meeting_link}\n\nOr fill in this form and we'll reach out {form_link}\n\nWhich works better for you?"
+ADS_LINKS = "Book a quick call here {meeting_link} or fill in this form and our team will reach out {form_link}"
 ADS_OPEN = {
     "N": "We were looking at {business}[[ in {area}]] and couldn't see any Facebook or Instagram ads running",
     "G": "We came across {business}[[ in {area}]] and had a quick question about Facebook and Instagram ads",
@@ -108,16 +111,16 @@ for _seg, _open in ADS_OPEN.items():
     FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s" % (_open, ADS_PITCH, ADS_ASK)
 
 ADS_FOLLOW_UP = {
-    1: "Hi {greeting_name} just bringing this back up in case it got buried. Happy to send a quick explanation of how it works if you're interested",
+    1: "Hi {greeting_name} just bringing this back up in case it got buried. " + ADS_LINKS + ". Whichever is easier for you",
     2: "Hi {greeting_name} one more thought. Enquiries from ads go cold fast and a lot of them aren't serious. Our "
        "appointment setters call or WhatsApp every one straight away so you only speak to people who are genuinely "
        "interested. Want me to send the details?",
     3: "Hi {greeting_name} just checking in. If getting more customers from Facebook and Instagram is on your mind we'd be "
-       "happy to show you how we'd set it up for {business}. Want me to send it over?",
+       "happy to show you how we'd set it up for {business}. " + ADS_LINKS + ".",
     4: "Hi {greeting_name} we know things get busy so we'll keep this one short. Are more enquiries for {business} something "
        "you're focused on in the next few months? A quick yes or not yet is perfect",
     5: "Hi {greeting_name} checking in from RizcoReach. We'd still love to run Facebook and Instagram ads for {business} "
-       "with our appointment setters qualifying every enquiry. {ads_offer_sentence} Want me to send over how it would work?",
+       "with our appointment setters qualifying every enquiry. {ads_offer_sentence} " + ADS_LINKS + ".",
     6: "Hi {greeting_name} we haven't heard back so this is our last email for now. If more genuine enquiries for "
        "{business} ever become a priority just reply here and we'll pick it up from there. Wishing you all the best",
 }
@@ -126,7 +129,9 @@ ADS_HOW = ("We set up and run Facebook and Instagram ads for {business}. Our app
            "or email, whichever you prefer.")
 ADS_DRAFT_INTERESTED = ("Thanks[[ {first_name}]]. Here's how it works in short. " + ADS_HOW + " It's a one time setup "
                         "fee of {ads_setup} AED and then {ads_monthly} AED a month.\n\n[What's included and how soon the "
-                        "first leads come in]\n\nEasiest to chat on WhatsApp. Our number is {whatsapp}")
+                        "first leads come in]\n\nThe quickest way to get started is a short call. You can book it here "
+                        "{meeting_link}\n\nOr fill in this form and our team will reach out {form_link}\n\nOr WhatsApp us "
+                        "on {whatsapp}")
 ADS_QUESTION_ANSWERS = [
     (r"how much|price|cost|charge|fee|rate|budget|\baed\b|pay|expensive|cheap",
      "It's a one time setup fee of {ads_setup} AED and then {ads_monthly} AED a month. [Plus the ad budget they'd spend on Meta]"),
@@ -356,6 +361,8 @@ def lead_vars(lead, settings: Settings) -> Dict[str, str]:
         "sender_name": settings.from_name,
         "whatsapp": names.format_whatsapp(settings.whatsapp),
         "examples_link": settings.examples_link,
+        "meeting_link": settings.meeting_link,
+        "form_link": settings.form_link,
         "price": "{:,}".format(settings.website_price),
         "care_price": "{:,}".format(settings.care_price),
         "ads_setup": "{:,}".format(settings.ads_setup_price),
@@ -464,10 +471,17 @@ def word_count(text: str) -> int:
     return len(re.findall(r"[A-Za-z0-9؀-ۿ']+", text or ""))
 
 
-def lint(subject: str, body: str, full: str, step: int) -> Tuple[List[str], List[str]]:
-    """(problems, warnings). Any problem stops that email from being sent."""
+def allowed_links(settings) -> Tuple[str, ...]:
+    """The only links a cold email may carry: your booking page and your form (the Meta ads emails use them)."""
+    return tuple(u for u in (getattr(settings, "meeting_link", ""), getattr(settings, "form_link", "")) if u)
+
+
+def lint(subject: str, body: str, full: str, step: int, allowed: Tuple[str, ...] = (config.DEFAULT_MEETING_LINK, config.DEFAULT_FORM_LINK)) -> Tuple[List[str], List[str]]:
+    """(problems, warnings). Any problem stops that email from being sent. Your own booking and form links are fine."""
     problems: List[str] = []
     warnings: List[str] = []
+    for u in sorted(allowed, key=len, reverse=True):
+        body, full = body.replace(u, " "), full.replace(u, " ")
     everything = body + "\n" + full
     without_urls = _URL.sub(" ", everything) if step else everything
     if _DASH.search(without_urls) or _DASH.search(subject):

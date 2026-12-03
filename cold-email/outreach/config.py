@@ -46,6 +46,8 @@ def suppression_csv() -> Path:
     return path("suppression.csv")
 
 
+DEFAULT_MEETING_LINK = "https://calendly.com/rizcoreachhq/30min"   # Meta ads emails: book a call (first choice)
+DEFAULT_FORM_LINK = "https://www.rizcoreach.ae/contact"            # Meta ads emails: or fill in the form (second)
 DEFAULT_EXAMPLES_LINK = "https://drive.google.com/drive/folders/1n7bsLjcPoeZJls_nX_HKGQHmSDcseagz"
 
 # Personal mailbox domains. Cold email from these is a high spam risk, so they get a hard cap.
@@ -174,6 +176,8 @@ class Settings:
     booking_brand: str = "Elheen"  # the booking system's name, as it reads in its emails
     whatsapp: str = ""
     examples_link: str = DEFAULT_EXAMPLES_LINK
+    meeting_link: str = DEFAULT_MEETING_LINK
+    form_link: str = DEFAULT_FORM_LINK
     test_email_to: str = ""
     save_drafts: bool = True
     daily_limit: int = DEFAULT_DAILY_LIMIT
@@ -235,6 +239,8 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
         ads_setup_price=_int((env.get("ADS_SETUP_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
         ads_monthly_price=_int((env.get("ADS_MONTHLY_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
         booking_brand=get("BOOKING_BRAND", "Elheen"),
+        meeting_link=get("MEETING_LINK", DEFAULT_MEETING_LINK),
+        form_link=get("FORM_LINK", DEFAULT_FORM_LINK),
     )
     if not path(".env").exists() and "INBOX1_EMAIL" not in env:
         s.problems.append("There is no .env file yet. Copy .env.example to .env and fill it in (README step 3).")

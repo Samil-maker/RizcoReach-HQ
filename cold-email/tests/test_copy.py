@@ -166,7 +166,13 @@ def test_meta_ads_emails_sell_the_appointment_setters_and_state_the_real_price()
         assert "appointment setters call or WhatsApp" in body and "genuine and interested" in body
         assert "It's a one time setup fee and then 850 AED a month" in body
         assert "Nothing upfront" not in full and "first genuine lead" not in full and "free" not in full.lower()
-        assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(body) < 80
+        prose = body.replace(s.meeting_link, " ").replace(s.form_link, " ")
+        assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(prose) < 80
+        # Book a call first (more meetings), the form second, then a question.
+        assert body.index("https://calendly.com/rizcoreachhq/30min") < body.index("https://www.rizcoreach.ae/contact")
+        assert body.rstrip().endswith("?")
+    # Any other link in a first email is still refused.
+    assert any("link" in p for p in templates.lint("Glow enquiries", "Hi there See https://other.example/x", "Hi there See https://other.example/x\n\n" + templates.OPT_OUT, 0)[0])
     b = templates.first_email(ads("Dental clinics"), "B", s)[1]
     assert "AED" not in b and "appointment setters" in b            # B has no price
     d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
