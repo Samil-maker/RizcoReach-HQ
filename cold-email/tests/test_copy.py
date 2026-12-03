@@ -185,10 +185,11 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
             assert body.rstrip().endswith("Want me to send you a quick explanation of how it all works?")
             assert "http" not in body                                                          # the links are in the PS
             ps = full[full.index("\nPS "):]
-            assert "There's no setup fee, just 850 AED a month" in ps and "refund our fee in full" in ps
+            assert ps.startswith("\nPS If you'd like to talk sooner you can book a call at a time that suits you directly here")
+            assert "AED" not in full and "refund" not in full                                 # no price in the cold email
             # Book a call first, the form second, and the team reaches out within 24 hours.
             assert ps.index("https://calendly.com/rizcoreachhq/30min") < ps.index("https://www.rizcoreach.ae/contact")
-            assert "one of our team will reach out within 24 hours" in ps and full.rstrip().endswith(templates.OPT_OUT)
+            assert "Or fill out the form at https://www.rizcoreach.ae/contact and one of our team members will reach out to you within 24 hours" in ps and full.rstrip().endswith(templates.OPT_OUT)
             assert full.index("Samil") < full.index("\nPS ")                                 # under the signature
             assert "free" not in full.lower() and "Nothing upfront" not in full
             assert templates.lint(subject, body, full, 0, templates.allowed_links(s), templates.word_limit(ads(niche)))[0] == []
@@ -205,8 +206,7 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
     # Your own numbers: a setup fee, a different price, no guarantee.
     env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900", "ADS_GUARANTEE_DAYS": "0"})
     assert (env_s.ads_setup_price, env_s.ads_monthly_price, env_s.ads_guarantee_days) == (1200, 900, 0)
-    full = templates.first_email(ads("Gyms"), "A", env_s)[2]
-    assert "It's 1,200 AED to set up and then 900 AED a month." in full and "refund" not in full
+    assert "It's 1,200 AED to set up and then 900 AED a month." in templates.draft_reply("question", ads("Gyms"), "how much?", env_s)
     assert config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "0"}).ads_setup_price == 0
 
 

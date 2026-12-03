@@ -201,10 +201,10 @@ There is an empty template in `leads/sample/lead-template.csv`.
   every lead that fills a form, and a lot are job seekers or suppliers wasting your time), what your appointment
   setters do (call or WhatsApp each lead, and only the ones ready for a quick consultation are sent over), and "Want
   me to send you a quick explanation of how it all works?". Under the signature a PS gives the two quick ways in:
-  book a call at a time that suits them, or fill in the form and one of the team reaches out within 24 hours.
-  Version A's PS also has the price and the refund (no setup fee, 850 AED a month, no qualified lead in 14 days
-  means a full refund), version B's doesn't. Up to 100 words, the PS not counted. `ADS_SETUP_PRICE` (0 = no setup
-  fee), `ADS_MONTHLY_PRICE` (850) and `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`.
+  book a call at a time that suits them, or fill out the form and one of the team reaches out within 24 hours. No
+  price in the cold email: your reply drafts have it (no setup fee, 850 AED a month, no qualified lead in 14 days
+  means a full refund). Up to 100 words, the PS not counted. `ADS_SETUP_PRICE` (0 = no setup fee),
+  `ADS_MONTHLY_PRICE` (850) and `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`.
 - **Every day, Dubai time:** spread from 8:00 to 22:45, never two emails from one inbox within a
   minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).

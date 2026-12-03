@@ -59,8 +59,8 @@ for _v, _offer in WEB_OFFER.items():
 ADS_SUBJECT = "{subject_business} enquiries"
 # Your script: where we found them (and that they run no ads, when the Ad Library showed none), the pain (agencies
 # pass on every form fill and many are job seekers or suppliers), what our appointment setters do about it, and an
-# easy yes. The PS, under the signature, gives the two quick ways in: book a call, or the form. Version A's PS also
-# has the price and the refund, version B's doesn't. Up to 100 words (MAX_WORDS), the PS not counted.
+# easy yes. The PS, under the signature, gives the two quick ways in: book a call, or the form. No price in the cold
+# email: that comes in your reply when they ask. Up to 100 words (MAX_WORDS), the PS not counted.
 ADS_OPEN = {
     "N": "We came across {business}[[ in {area}]] and noticed you're not running any Facebook or Instagram ads",
     "R": "We came across {business}[[ in {area}]] and had a quick question about Facebook and Instagram ads",
@@ -72,9 +72,9 @@ ADS_FIX = ("Our appointment setters personally call or WhatsApp each of your lea
            "interested. Once we know they're ready for a quick consultation we send them over, so you only speak to "
            "real customers")
 ADS_ASK_ONE = "Want me to send you a quick explanation of how it all works?"
-ADS_PS_LINKS = ("If you'd like to talk sooner you can book a call at a time that suits you here {meeting_link}\n\n"
-                "Or fill in the form at {form_link} and one of our team will reach out within 24 hours")
-ADS_PS = {"A": "PS {ads_price_line}\n\n" + ADS_PS_LINKS, "B": "PS " + ADS_PS_LINKS}
+ADS_PS_LINKS = ("If you'd like to talk sooner you can book a call at a time that suits you directly here {meeting_link}\n\n"
+                "Or fill out the form at {form_link} and one of our team members will reach out to you within 24 hours")
+ADS_PS = {"A": "PS " + ADS_PS_LINKS, "B": "PS " + ADS_PS_LINKS}
 ADS_LINKS = "Book a call here {meeting_link} or fill in this form and our team will contact you {form_link}"
 for _seg, _open in ADS_OPEN.items():
     for _v in "AB":
