@@ -50,7 +50,7 @@ class Lock:
             if self.name.startswith("send-"):
                 raise SystemExit("%s is already sending." % self.name[5:])
             raise SystemExit(self.MESSAGES.get(self.name, "Already running."))
-        self.f.write(str(os.getpid()))
+        self.f.write("%d\n%s\n" % (os.getpid(), RESTARTABLE))  # restart_running() reads this
         self.f.flush()
         return self
 
@@ -75,6 +75,57 @@ class Lock:
 
 def inbox_lock(key: str) -> str:
     return "send-" + key
+
+
+# ----------------------------------------------------------------------------- restarting on a new version
+# A send runs all day with the wording it loaded at the start, so after an update the running sends are restarted:
+# the email wording is read when each email is written, so every lead still in the queue gets the new version.
+RESTARTABLE = "restarts-between-emails"
+
+
+class Restart(Exception):
+    """Asked to start again on the new version (between two emails, never in the middle of one)."""
+
+
+def restart_token(con, key: str):
+    return db.get_state(con, "restart:" + key)
+
+
+def restart_running(con, log=print, wait: float = 120.0) -> List[str]:
+    """Stops every inbox's send that is running and starts it again, so it uses the code on disk now. A send
+    from this version stops between two emails by itself. One from an older version gets Ctrl+C, the same as
+    stopping it by hand. Returns the inboxes started again."""
+    import signal
+    import time
+    import uuid
+
+    s = config.load_settings()
+    restarted = []
+    for inbox in s.inboxes:
+        name = inbox_lock(inbox.key)
+        if not Lock.held(name):
+            continue
+        try:
+            lines = config.path("data", "%s.lock" % name).read_text().split()
+        except OSError:
+            lines = []
+        if RESTARTABLE in lines:
+            db.set_state(con, "restart:" + inbox.key, uuid.uuid4().hex)
+        elif lines and lines[0].isdigit():
+            try:
+                os.kill(int(lines[0]), signal.SIGINT)
+            except OSError:
+                pass
+        end = time.time() + wait
+        while Lock.held(name) and time.time() < end:
+            time.sleep(1)
+        if Lock.held(name):
+            log("%s: its send didn't stop, so it carries on with the old version. Try again in a minute." % inbox.email)
+            continue
+        if spawn(inbox.key):
+            restarted.append(inbox.key)
+            log("%s: sending again on the new version." % inbox.email)
+    return restarted
 
 
 def sending(key: Optional[str] = None) -> bool:
@@ -181,6 +232,7 @@ class SendRun:
         self.fast = fast
         self.sent = 0
         self.last_reply_check = None
+        self.token = restart_token(con, only) if only else None
 
     # -- checks before anything is sent
     def ready_inboxes(self) -> List[Inbox]:
@@ -322,8 +374,13 @@ class SendRun:
         """You pressed "Send the rest now" on the dashboard while this was running."""
         return not self.fast and not self.dry and schedule.fast_today(self.con, self.only)
 
+    def restart_asked(self) -> bool:
+        return bool(self.only) and not self.dry and restart_token(self.con, self.only) != self.token
+
     def sleep_until(self, when) -> None:
         while True:
+            if self.restart_asked():
+                raise Restart()
             left = (when - clock.now()).total_seconds()
             if left <= 0 or self.fast_switched_on():
                 return
@@ -425,6 +482,8 @@ class SendRun:
         while True:
             if safety.paused(con):
                 break
+            if self.restart_asked():
+                raise Restart()
             now = clock.now()
             window_end = schedule.current_window_end(now)
             if window_end is None:
