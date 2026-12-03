@@ -59,7 +59,7 @@ def test_ads_emails_wait_for_approval_and_go_from_the_ads_inbox(project, con, sm
     assert set(sent) == {"info@glowdental.ae", "book@quietspa.ae"}  # the gym already runs ads: skipped
     glow = sent["info@glowdental.ae"]
     assert glow["From"] == "Samil <rizco.ads@gmail.com>" and glow["Subject"] == "Glow Dental Clinic enquiries"
-    assert "couldn't see any Facebook or Instagram ads running" in glow.get_content()
+    assert "couldn't see any Facebook or Instagram ads for Glow Dental" in glow.get_content()
     assert "couldn't see any" not in sent["book@quietspa.ae"].get_content()  # not checked: no claim
 
 
@@ -87,13 +87,14 @@ def test_ads_follow_ups(project):
     bodies = []
     for step in sorted(schedule.FOLLOW_UP_DAYS):
         body, full = templates.follow_up(lead, step, s)
-        assert re.search(r"Facebook and Instagram|how it works|enquiries|WhatsApp|genuine lead|book a quick call", body, re.I), body
+        assert re.search(r"Facebook and Instagram|\bads\b|customers|book a call|full refund", body, re.I), body
         assert "website" not in body.lower()                             # Meta ads leads never get the website pitch
         assert templates.lint("Re: Glow Dental enquiries", body, full, step)[0] == []
         bodies.append(body)
     assert len(set(bodies)) == len(bodies)
-    assert "It's a one time setup fee and then 850 AED a month." in bodies[4]   # the offer again
-    assert "appointment setters call or WhatsApp" in bodies[1]
+    assert "No setup fee and one flat monthly rate of 850 AED. No qualified lead in 14 days? Full refund." in bodies[4]   # the offer again
+    assert "full refund" in bodies[0] and "take the bookings" in bodies[2]            # each one a different angle
+    assert "Our team calls each one straight away" in bodies[1]                     # speed: leads go cold fast
 
 
 # ----------------------------------------------------------------------------- Elheen (the booking system)
