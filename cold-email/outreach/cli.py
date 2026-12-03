@@ -349,7 +349,11 @@ def cmd_send(args) -> int:
         sender.log("Send started for %s. Leave this window open, or let the 8:00 job run it. Ctrl+C stops it safely." % who)
         try:
             run.run()
+        except sender.Restart:
+            run.release()
+            sender.log("Stopping to start again on the new version. %d emails were sent so far." % run.sent)
         except KeyboardInterrupt:
+            run.release()
             sender.log("Stopped by you. %d emails were sent. Run send again any time today to carry on." % run.sent)
     return 0
 
@@ -606,9 +610,28 @@ def cmd_dashboard(args) -> int:
 
 
 def cmd_update(args) -> int:
+    import os
+
     from . import updater
 
-    print(updater.update(db.connect()))
+    message = updater.update(db.connect())
+    print(message)
+    if message.startswith("Updated") and sender.sending():
+        # The sends running now still have the old wording: start them again on the new version (its own code)
+        os.execv(sys.executable, [sys.executable, str(config.ROOT / "run.py"), "restart-sending"])
+    return 0
+
+
+def cmd_restart_sending(args) -> int:
+    """Every inbox that is sending stops between two emails and starts again on the version on disk now. Leads
+    still in the queue get the new wording, since each email is written just before it goes out."""
+    con = db.connect()
+    if not sender.sending():
+        print("Nothing is sending right now. The next send uses the new version.")
+        return 0
+    print("Restarting the sends on the new version (this can take up to two minutes)...")
+    done = sender.restart_running(con)
+    print("Done: %d %s sending on the new version." % (len(done), "inbox is" if len(done) == 1 else "inboxes are"))
     return 0
 
 
@@ -625,6 +648,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("leads", help="open the folder where you drop lead files")
     sub.add_parser("reports", help="open the folder with the daily reports")
     sub.add_parser("update", help="get the latest version now (it also updates itself once a day)")
+    sub.add_parser("restart-sending", help="start the sends that are running again, on the latest version")
     sub.add_parser("auto", help="what the hourly job runs: new lead files, replies, report")
     sub.add_parser("check", help="check .env, DNS (SPF/DKIM/DMARC) and the SMTP and IMAP logins. Sends nothing")
     sp = sub.add_parser("import", help="import the lead files in leads/inbox/")
@@ -663,7 +687,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {
-    "setup": cmd_setup, "auto": cmd_auto, "add-inbox": cmd_add_inbox, "dashboard": cmd_dashboard, "leads": cmd_leads, "reports": cmd_reports, "update": cmd_update,
+    "setup": cmd_setup, "auto": cmd_auto, "add-inbox": cmd_add_inbox, "dashboard": cmd_dashboard, "leads": cmd_leads, "reports": cmd_reports, "update": cmd_update, "restart-sending": cmd_restart_sending,
     "check": cmd_check, "import": cmd_import, "preview": cmd_preview, "test-email": cmd_test_email,
     "approve": cmd_approve, "send": cmd_send, "replies": cmd_replies, "report": cmd_report, "status": cmd_status,
     "resume": cmd_resume, "mark": cmd_mark, "suppress": cmd_suppress, "launchd": cmd_launchd,

@@ -132,7 +132,8 @@ Writes today's report now (it also updates every hour by itself).
 | `rizco mark their@email.com interested` | fix a reply that was put in the wrong group (also question, not-now, no) |
 | `rizco suppress their@email.com` | never email them again (also `@domain.com` for a whole company) |
 | `rizco mark their@email.com requeue "It's quite hard to use on a phone"` | email a skipped lead, with a line you checked yourself |
-| `rizco update` | gets the latest version now (it also does this by itself daily) |
+| `rizco update` | gets the latest version now (it also does this by itself daily). Inboxes that are sending start again on it, so the leads still queued get the new wording |
+| `rizco restart-sending` | starts the sends that are running again on the version on disk (between two emails) |
 | `rizco setup --again` | the setup questions again |
 | `rizco help` | everything else |
 
