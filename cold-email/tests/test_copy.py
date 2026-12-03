@@ -178,9 +178,10 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
         for seg in "NGR":
             subject, body, full = templates.first_email(ads(niche, seg=seg), "A", s)
             assert "Glow" in body.splitlines()[2], "the first line is about them"
-            assert "job seekers and suppliers instead of real customers" in body            # the pain
-            assert "our team calls every lead first and only passes on the ones ready to book" in body
-            assert "No setup fee and one flat monthly rate of 850 AED. No qualified lead in 14 days? Full refund" in body
+            assert "Most agencies pass on every enquiry and many aren't serious" in body      # the pain
+            assert "Our team calls or WhatsApps each one first so you only speak to real customers" in body
+            assert "No setup fee, just 850 AED a month. No qualified lead in 14 days? Full refund" in body
+            assert "our team will contact you https://www.rizcoreach.ae/contact" in body       # the form: the team calls
             assert "free" not in full.lower() and "Nothing upfront" not in full
             prose = body.replace(s.meeting_link, " ").replace(s.form_link, " ")
             assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(prose) < 80
@@ -200,7 +201,7 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
     env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900", "ADS_GUARANTEE_DAYS": "0"})
     assert (env_s.ads_setup_price, env_s.ads_monthly_price, env_s.ads_guarantee_days) == (1200, 900, 0)
     body = templates.first_email(ads("Gyms"), "A", env_s)[1]
-    assert "A 1,200 AED setup fee and one flat monthly rate of 900 AED. Stop any time" in body and "refund" not in body
+    assert "1,200 AED to set up, then 900 AED a month. Stop any time" in body and "refund" not in body
     assert config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "0"}).ads_setup_price == 0
 
 
@@ -230,3 +231,20 @@ def test_leads_saved_with_the_old_wording_are_brought_up_to_date():
                      ("I think a fresh modern version could bring you a lot more enquiries", "We think a fresh")):
         _, body, _ = templates.first_email(lead("C", obs=old), "A", S)
         assert new in body and not FIRST_PERSON.search(body)
+
+
+def test_a_very_long_business_name_still_fits_in_80_words():
+    """The area goes first, then the name is shortened the way the subject line does it, so the lead isn't blocked."""
+    s = config.Settings()
+    long_name = "Al Noor Premium Interior Design and Fit Out Services"
+    for seg, campaign in (("G", "ads"), ("N", "ads"), ("R", "ads"), ("B", "website"), ("K", "booking")):
+        lead = {"segment": seg, "campaign": campaign, "business": long_name, "first_name": "", "area": "International City",
+                "observation": "", "source": "google maps", "instagram": "", "address": ""}
+        subject, body, full = templates.first_email(lead, "A", s)
+        prose = body
+        for u in templates.allowed_links(s):
+            prose = prose.replace(u, " ")
+        assert templates.word_count(prose) < 80 and templates.lint(subject, body, full, 0, templates.allowed_links(s))[0] == []
+    lead = {"segment": "G", "campaign": "ads", "business": "Glow", "first_name": "", "area": "Al Quoz",
+            "observation": "", "source": "", "instagram": "", "address": ""}
+    assert "Came across Glow in Al Quoz and had an idea for your Facebook and Instagram ads" in templates.first_email(lead, "A", s)[1]

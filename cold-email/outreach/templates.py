@@ -57,20 +57,20 @@ for _v, _offer in WEB_OFFER.items():
 # Price: no setup fee unless ADS_SETUP_PRICE says so, one flat monthly rate (ADS_MONTHLY_PRICE), and the fee back if
 # there's no qualified lead in the first ADS_GUARANTEE_DAYS days. Version A states the price, version B doesn't.
 ADS_SUBJECT = "{subject_business} enquiries"
-ADS_PAIN = "Most ads bring job seekers and suppliers instead of real customers"
-ADS_FIX = "So our team calls every lead first and only passes on the ones ready to book"
-# Two easy next steps, the call first (more meetings booked), the form second: MEETING_LINK and FORM_LINK in .env.
-# These two links are the only ones allowed in a cold email.
-ADS_ASK = "Book a call here {meeting_link}\n\nOr fill in this form and we'll call you {form_link}\n\nWhich works better?"
-ADS_LINKS = "Book a call here {meeting_link} or fill in this form and we'll call you {form_link}"
+ADS_PAIN = ("Most agencies pass on every enquiry and many aren't serious. Our team calls or WhatsApps each one first "
+            "so you only speak to real customers")
+# Two next steps: book a call first, or the form and the team gets in touch.
+ADS_ASK = "Book a call here {meeting_link}\n\nOr fill in this form and our team will contact you {form_link}\n\nWhich works better?"
+ADS_LINKS = "Book a call here {meeting_link} or fill in this form and our team will contact you {form_link}"
+# The first line is what Lead Hunter found about them (Ad Library check), with their area when it fits.
 ADS_OPEN = {
-    "R": "Saw {business} is running ads on Facebook and Instagram",
-    "N": "We couldn't see any Facebook or Instagram ads for {business}",
-    "G": "Quick one about Facebook and Instagram ads for {business}",
+    "R": "Saw {business}[[ in {area}]] is running ads on Facebook and Instagram",
+    "N": "We checked and couldn't see any Facebook or Instagram ads for {business}[[ in {area}]]",
+    "G": "Came across {business}[[ in {area}]] and had an idea for your Facebook and Instagram ads",
 }
 for _seg, _open in ADS_OPEN.items():
-    FIRST_EMAIL[(_seg, "A")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s\n\n{ads_offer}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_FIX, ADS_ASK)
-    FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s\n\n{ads_offer_plain}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_FIX, ADS_ASK)
+    FIRST_EMAIL[(_seg, "A")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n{ads_offer_short}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_ASK)
+    FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n{ads_offer_plain}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_ASK)
 
 # Each follow up a different angle (Hormozi: keep adding value, never "just following up" twice).
 ADS_FOLLOW_UP = {
@@ -330,6 +330,8 @@ def ads_values(settings: Settings) -> Dict[str, str]:
     return {
         "ads_offer": "{} one flat monthly rate of {:,} AED".format(fee, monthly),
         "ads_offer_plain": "{} one flat monthly rate".format(fee),
+        "ads_offer_short": ("No setup fee, just {:,} AED a month".format(monthly) if not setup else
+                            "{:,} AED to set up, then {:,} AED a month".format(setup, monthly)),
         "ads_offer_sentence": "{} one flat monthly rate of {:,} AED.".format(fee, monthly),
         "ads_guarantee": guarantee,
         "ads_guarantee_lower": clause,
@@ -395,10 +397,13 @@ def first_email(lead, variant: str, settings: Settings) -> Tuple[str, str, str]:
     segment = lead["segment"]
     template = FIRST_EMAIL[(segment, variant)]
     full_plan, short_plan, shortest_plan = PLAN_LINE
-    # Under 80 words: keep their area if we can (it shows we looked), then the longest plan line that fits.
-    for area, plan in ((values["area"], full_plan), (values["area"], short_plan), ("", full_plan), ("", short_plan),
-                       (values["area"], shortest_plan), ("", shortest_plan)):
-        body = render(template, dict(values, area=area, plan=render(plan, values)))
+    # Under 80 words: keep their area if we can (it shows we looked), then the longest plan line that fits. A very
+    # long business name is shortened the way the subject line does it ("Al Noor Premium") as the last resort.
+    name, short_name = values["business"], values["subject_business"]
+    for business, area, plan in ((name, values["area"], full_plan), (name, values["area"], short_plan),
+                                 (name, "", full_plan), (name, "", short_plan), (name, values["area"], shortest_plan),
+                                 (name, "", shortest_plan), (short_name, "", shortest_plan)):
+        body = render(template, dict(values, business=business, area=area, plan=render(plan, values)))
         prose = body
         for u in allowed_links(settings):  # your own links don't count as words
             prose = prose.replace(u, " ")
