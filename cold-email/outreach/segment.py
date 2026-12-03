@@ -13,7 +13,7 @@ SKIP                 set in the file
 Meta ads campaign (from Lead Hunter's Meta ads export, or files you mark as Meta ads):
 N  no Meta ads       Lead Hunter checked the Ad Library and found none, so the email can say so
 G  general           not checked: the email makes no claim about their ads
-SKIP                 already running Meta ads
+R                    running Meta ads: the email opens with that
 """
 from __future__ import annotations
 
@@ -114,12 +114,13 @@ ADS_RUNNING = re.compile(r"running ads|^\s*(running|yes|true)\s*$", re.I)
 
 def decide_ads(lead: Dict) -> Dict:
     """Segment for a Meta ads lead, from what Lead Hunter found in the Ad Library."""
-    forced = {"N": "N", "G": "G", "SKIP": "SKIP"}.get((lead.get("segment") or "").strip().upper())
+    forced = {"N": "N", "G": "G", "R": "R", "SKIP": "SKIP"}.get((lead.get("segment") or "").strip().upper())
     if forced:
         return {"segment": forced, "segment_reason": "set in the file"}
     meta, tags = lead.get("meta_ads") or "", lead.get("tags") or ""
     if ADS_NONE.search(meta) or re.search(r"no meta ads", tags, re.I):
         return {"segment": "N", "segment_reason": "no Meta ads found in the Ad Library"}
     if ADS_RUNNING.search(meta) or re.search(r"running ads", tags, re.I):
-        return {"segment": "SKIP", "segment_reason": "already running Meta ads"}
+        # They already pay for ads, so junk leads are a pain they know: the email opens with that.
+        return {"segment": "R", "segment_reason": "running Meta ads (checked in the Ad Library)"}
     return {"segment": "G", "segment_reason": "Meta ads not checked, so the email makes no claim about them"}

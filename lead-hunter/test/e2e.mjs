@@ -165,6 +165,11 @@ try {
   for (const k of ['heatWeights', 'weakChecks', 'pagespeedKey', 'adCheckAll', 'auditLinkBase']) assert.ok(!(k in saved), `${k} is gone`);
 
   await sw.evaluate(() => chrome.storage.local.set({ googlePace: [200, 400] })); // Google searches without the human pause
+  // The Ad Library check runs by itself every few minutes; here it's switched off and tested on its own below.
+  await sw.evaluate(async () => {
+    const { settings } = await chrome.storage.local.get('settings');
+    await chrome.storage.local.set({ settings: { ...settings, adsCheckAuto: false } });
+  });
   /* ------------------------------------------------------- Find: Google Maps */
   await dash.click('[data-view="leads"][data-sec="email"]');
   assert.ok(await dash.isVisible('[data-finder] [data-only="email"] [value="mail"]') && (await dash.isHidden('[data-finder] [data-only="contact"] [value="igwa"]')), 'the email Find');
@@ -328,9 +333,9 @@ try {
   const f1 = await coldFile('export-cold');
   assert.match(f1.opts.filename, /^rizcoreach-cold-email-\d{4}-\d{2}-\d{2}\.csv$/);
   assert.equal(f1.opts.saveAs, true);
-  assert.deepEqual(f1.head, ['business_name', 'first_name', 'email', 'website', 'instagram', 'phone', 'niche', 'area', 'source', 'notes', 'status', 'segment']);
+  assert.deepEqual(f1.head, ['business_name', 'first_name', 'email', 'website', 'instagram', 'phone', 'niche', 'area', 'source', 'notes', 'status', 'segment', 'ads_check']);
   assert.deepEqual(Object.keys(f1.byName).sort(), [...EMAIL_LEADS].sort());
-  assert.deepEqual(f1.byName['Bloom Beauty Lounge'], { business_name: 'Bloom Beauty Lounge', first_name: '', email: 'bloom.beauty.dxb@gmail.com', website: '', instagram: 'bloombeautydxb', phone: '+971501112201', niche: 'Salons', area: 'JLT, Dubai', source: 'Google Maps', notes: 'new business', status: 'New', segment: 'A' });
+  assert.deepEqual(f1.byName['Bloom Beauty Lounge'], { business_name: 'Bloom Beauty Lounge', first_name: '', email: 'bloom.beauty.dxb@gmail.com', website: '', instagram: 'bloombeautydxb', phone: '+971501112201', niche: 'Salons', area: 'JLT, Dubai', source: 'Google Maps', notes: 'new business', status: 'New', segment: 'A', ads_check: '' });
   assert.deepEqual([f1.byName['Gloss Garage'].email, f1.byName['Gloss Garage'].website, f1.byName['Gloss Garage'].notes], ['gloss.garage.dxb@gmail.com', 'https://glossgarage.example/', '']);
   await dash.waitForFunction(() => /^10 leads saved for cold email/.test(document.querySelector('[data-toast]').textContent));
   assert.deepEqual([f1.byName['Pearl Ladies Salon'].email, f1.byName['Pearl Ladies Salon'].website], ['pearl.salon.jlt@gmail.com', '']);
@@ -445,6 +450,23 @@ try {
   await dash.waitForSelector('[data-strip] [data-alert="bing"]');
   await dash.click('[data-strip] [data-act="bing-resume"]');
   await waitFor(async () => !((await storage('alerts')).alerts || {}).bing, 5000, 'Bing resumed');
+
+  /* ------------------------------------------- research: the Ad Library check of each email lead */
+  const glowLead = await byName('Glow Salon');
+  const pearlLead = await byName('Pearl Ladies Salon');
+  const adsBefore = (await leads()).length;
+  await sw.evaluate((ids) => handlers['adscheck:check']({ ids }), [glowLead.id, pearlLead.id]);
+  await waitFor(async () => (await lead(glowLead.id)).adsCheck && (await lead(pearlLead.id)).adsCheck, 60000, 'Ad Library checks');
+  const gc = (await lead(glowLead.id)).adsCheck;
+  assert.deepEqual([gc.state, gc.count, gc.pageName], ['running', 1, 'Glow Salon'], 'their own ad, not Glow Car Care');
+  assert.equal((await lead(pearlLead.id)).adsCheck.state, 'none');
+  assert.equal((await leads()).length, adsBefore, 'what the check tab sees never becomes a lead');
+  const glowRow = await sw.evaluate(async (id) => {
+    const l = (await allLeads()).find((x) => x.id === id);
+    const r = LH.coldEmailExport([l], await getSettings(), { includeExported: true });
+    return Object.fromEntries(r.head.map((h, i) => [h, r.rows[0][i]]));
+  }, glowLead.id);
+  assert.equal(glowRow.ads_check, 'running ads', 'the cold email file says so');
 
   /* ------------------------------------------- Instagram: + Add to Lead Hunter */
   const ig = await ctx.newPage();

@@ -328,6 +328,8 @@ async function ingest(ads, ctx = {}, tabId) {
       if (!prev && LH.historyHit(lead, contactHistory)) continue; // contacted before: never added again
       if (!lead.niche) lead.niche = LH.nicheOf(lead, settings) || ''; // from the hunt keywords
       if (!prev) added++;
+      if (huntTab && hunt.mode) lead.foundFor = [...new Set([...(lead.foundFor || []), hunt.mode])];
+      else if (huntTab && !lead.foundFor) lead.foundFor = ['email', 'contact']; // a search you started yourself: both tabs
       if (huntTab && !lead.hunts.includes(hunt.id)) {
         lead.hunts.push(hunt.id);
         if (!prev && qualifies(lead, hunt)) {
@@ -368,6 +370,7 @@ async function startHunt(cfg) {
     id: `h${now().toString(36)}`,
     name: cfg.name || keywords[0],
     status: 'running',
+    mode: cfg.mode === 'contact' ? 'contact' : cfg.mode === 'email' ? 'email' : '', // the tab whose Find started it
     keywords,
     index: 0,
     country: cfg.country || settings.country,
@@ -691,8 +694,9 @@ async function huntForTab(tabId) {
 }
 
 const handlers = {
-  hello: async (msg, sender) => ({ hunt: await huntForTab(sender.tab && sender.tab.id) }),
-  ads: (msg, sender) => ingest(msg.ads, msg.ctx, sender.tab && sender.tab.id),
+  hello: async (msg, sender) => ({ hunt: await huntForTab(sender.tab && sender.tab.id), check: typeof adsCheckFor === 'function' && adsCheckFor(sender.tab && sender.tab.id) }),
+  // The Ad Library check tab only answers its own lookup: what it sees never becomes leads.
+  ads: (msg, sender) => (typeof adsCheckFor === 'function' && adsCheckFor(sender.tab && sender.tab.id) ? { added: 0 } : ingest(msg.ads, msg.ctx, sender.tab && sender.tab.id)),
   'hunt:keywordDone': async (msg, sender) => {
     const { hunt } = await store.get('hunt');
     if (hunt && hunt.status === 'running' && sender.tab && hunt.tabId === sender.tab.id) await nextKeyword(msg.reason);

@@ -709,6 +709,7 @@ Mussafah, Abu Dhabi`),
     googleIgAuto: true, // look up the Instagram of businesses that fit and have none, on Google
     fbEmailAuto: true, // read the email on the Facebook page of leads that fit and have none, in the check tab
     bingDailyCap: 300, // Bing searches a day (a second search engine with its own results)
+    adsCheckAuto: true, // look each email lead up in the Meta Ad Library (running ads or not), in the check tab
     adlibEveryHours: 12, // a Find run also searches the Ad Library for opening ads when the last search is this old
     nameMatch: 0.92, // how close two names in the same area must be to count as one business (Jaro-Winkler, 0.8 to 1)
     niches: null, // the kinds of business you changed or added (the built in ones are LH.DEFAULT_PRESETS)

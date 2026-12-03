@@ -216,8 +216,8 @@ def new_leads(con, limit: int, campaign: Optional[str] = None) -> List:
         return []
     by = " AND COALESCE(campaign, 'website')=?" if campaign else ""
     return con.execute(
-        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G', 'K') AND COALESCE(mx_status, '')!='none'" + by +
-        " ORDER BY CASE segment WHEN 'A' THEN 0 WHEN 'N' THEN 1 WHEN 'B' THEN 2 WHEN 'G' THEN 3 ELSE 4 END, imported_at, id LIMIT ?",
+        "SELECT * FROM leads WHERE status='queued' AND segment IN ('A', 'B', 'C', 'N', 'G', 'R', 'K') AND COALESCE(mx_status, '')!='none'" + by +
+        " ORDER BY CASE segment WHEN 'A' THEN 0 WHEN 'R' THEN 1 WHEN 'N' THEN 1 WHEN 'B' THEN 2 WHEN 'G' THEN 3 ELSE 4 END, imported_at, id LIMIT ?",
         ((campaign,) if campaign else ()) + (limit,),
     ).fetchall()
 
@@ -251,7 +251,7 @@ def plan(con, settings: Settings, day: date, inboxes: Optional[List[Inbox]] = No
     # New leads for each campaign an inbox with room sends, so one campaign's queue never crowds out another's.
     wanted = sorted({c for k, v in out.items() if room[k] > 0 for c in v["inbox"].campaigns})
     pool = [l for c in wanted for l in new_leads(con, total_room * 3 + 30, c)]
-    pool.sort(key=lambda l: ({"A": 0, "N": 1, "B": 2, "G": 3}.get(l["segment"], 4), l["imported_at"] or "", l["id"]))
+    pool.sort(key=lambda l: ({"A": 0, "R": 1, "N": 1, "B": 2, "G": 3}.get(l["segment"], 4), l["imported_at"] or "", l["id"]))
     candidates = [l for l in pool if not suppression.is_suppressed(l["email"], entries)]
     busy = _recently_emailed(con, day)   # a business that just heard from one campaign waits before the other
     busy.update(l["email"] for v in out.values() for l, _ in v["items"])
@@ -302,7 +302,7 @@ def set_fast(con, inbox_key: Optional[str] = None) -> None:
 def lead_campaign(lead) -> str:
     keys = lead.keys() if hasattr(lead, "keys") else []
     value = lead["campaign"] if "campaign" in keys else None
-    return value or ("ads" if lead["segment"] in ("N", "G") else "booking" if lead["segment"] == "K" else "website")
+    return value or ("ads" if lead["segment"] in ("N", "G", "R") else "booking" if lead["segment"] == "K" else "website")
 
 
 def campaign_approved(con, campaign: str) -> bool:

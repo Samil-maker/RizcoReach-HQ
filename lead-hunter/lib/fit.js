@@ -253,7 +253,9 @@
    * its RizcoReach Leads folder, checks every email, website and duplicate again, writes the emails and sends them.
    * Lead Hunter only picks who goes in and says where we saw them; it writes no email text.
    */
-  LH.COLD_EMAIL_HEAD = ['business_name', 'first_name', 'email', 'website', 'instagram', 'phone', 'niche', 'area', 'source', 'notes', 'status', 'segment'];
+  LH.COLD_EMAIL_HEAD = ['business_name', 'first_name', 'email', 'website', 'instagram', 'phone', 'niche', 'area', 'source', 'notes', 'status', 'segment', 'ads_check'];
+  /** What the Ad Library check found, for the cold email system to open its Meta ads email with: running or not. */
+  LH.adsCheckText = (l) => ({ running: 'running ads', none: 'not running ads' })[((l && l.adsCheck) || {}).state] || '';
   /** The cold email system's segment: A just opened, B no website, C a website that is down, parked or weak. Lead
       Hunter already checked the website, so the cold email system takes this as it is instead of judging it again. */
   LH.coldSegment = (f) => (f.open ? 'A' : f.site === 'none' ? 'B' : 'C');
@@ -336,6 +338,7 @@
         f.open ? 'new business' : '',
         (LH.STATUSES.find((x) => x.id === l.status) || {}).label || l.status || '',
         LH.coldSegment(f),
+        LH.adsCheckText(l),
       ]);
     }
     return { head: LH.COLD_EMAIL_HEAD, rows, ids, skipped, waiting };
@@ -460,7 +463,7 @@
         'booking',
       ]);
     }
-    return { head: [...LH.COLD_EMAIL_HEAD.filter((h) => h !== 'segment'), 'campaign'], rows, ids, skipped };
+    return { head: [...LH.COLD_EMAIL_HEAD.filter((h) => h !== 'segment' && h !== 'ads_check'), 'campaign'], rows, ids, skipped };
   };
   LH.elheenFilename = (date = new Date()) => `rizcoreach-elheen-${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}.csv`;
 

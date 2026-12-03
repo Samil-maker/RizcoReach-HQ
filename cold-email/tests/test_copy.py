@@ -162,7 +162,7 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
         return {"segment": seg, "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
                 "observation": "", "source": "", "instagram": "", "address": ""}
     for niche in ("Dental clinics", "Interior designers", "Gyms"):
-        for seg in "NG":
+        for seg in "NGR":
             subject, body, full = templates.first_email(ads(niche, seg=seg), "A", s)
             assert "Glow" in body.splitlines()[2], "the first line is about them"
             assert "job seekers and suppliers instead of real customers" in body            # the pain

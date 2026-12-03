@@ -17,7 +17,7 @@ own say. **Strict** (Settings > Who fits) brings back the old rule: only new bus
 
 ## Install (2 minutes)
 
-1. Unzip `lead-hunter-extension-4.1.0.zip` (or download this repo and use the `lead-hunter` folder).
+1. Unzip `lead-hunter-extension-4.2.0.zip` (or download this repo and use the `lead-hunter` folder).
 2. In Chrome, open `chrome://extensions`.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the folder.
@@ -31,7 +31,7 @@ Settings > Your data), or replace the folder's files and press the reload icon o
 Pick a kind of business, or **All types** (every kind, area by area), tick where to search, and press **Find**.
 Each search runs in a background tab at a human pace. Each kind remembers which searches have run, so the next run
 carries on from there (**Start over** resets it); the email tab and the WhatsApp tab each keep their own list, and
-what each tab's Find finds shows only in that tab. 50 kinds are built in, each with about 100 search terms (salons,
+what each tab's Find finds shows only in that tab (leads from before 4.1 show in the email tab only). 50 kinds are built in, each with about 100 search terms (salons,
 restaurants, cafes, catering, clinics, gyms, garages, interiors, home maintenance, contracting, trading companies,
 spare parts, MEP and AC, logistics, workshops, shops, schools, events and more; no spas, massage or groceries), and
 230 areas across every emirate: Dubai, Sharjah, Abu Dhabi, Ajman, Al Ain, Ras Al Khaimah, Umm Al Quwain, Fujairah
@@ -71,6 +71,11 @@ Then, for every business, by itself:
 - **Its Instagram is found on Google** when nobody listed it (only a profile whose name matches), and **read through
   Meta's official API**: the bio (often with their email or WhatsApp), the link in it, and the latest 12 posts.
 - **Its Facebook page Intro** is read for an email, for businesses that fit and have none yet.
+- **Research before the email:** every email lead is looked up in the Meta Ad Library by its name, in the check tab,
+  one every few seconds (Settings: `adsCheckAuto`). Only ads from their own page or with their own name count. The
+  cold email file says `running ads` or `not running ads` (column `ads_check`), and the Meta ads email opens with
+  it: "Saw X is running ads…" or "We couldn't see any ads for X…". A search that didn't load says nothing.
+  What the check tab sees never becomes a lead.
 
 ## Instagram API (once)
 

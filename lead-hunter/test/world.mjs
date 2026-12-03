@@ -218,6 +218,11 @@ const ADS = {
     // A brand with a huge page opening one more branch.
     makeAd({ id: 91003, pageId: 7003, pageName: 'MegaMart Official', daysAgo: 3, likes: 900000, cta: 'WHATSAPP_MESSAGE', ctaText: 'Send WhatsApp message', link: 'https://api.whatsapp.com/send?phone=971501117003', body: 'Now open in Dubai Hills Mall' }),
   ],
+  // The Ad Library check of one business: Glow Salon runs ads (and so does another Glow, which isn't theirs).
+  'glow salon': [
+    makeAd({ id: 92001, pageId: 7101, pageName: 'Glow Salon', daysAgo: 40, likes: 1200, cta: 'LEARN_MORE', ctaText: 'Book now', link: 'https://glowsalon.example/', body: 'Hair and nails in JLT. Book your slot' }),
+    makeAd({ id: 92002, pageId: 7102, pageName: 'Glow Car Care', daysAgo: 4, likes: 300, cta: 'LEARN_MORE', ctaText: 'Learn more', link: 'https://glowcar.example/', body: 'Ceramic coating' }),
+  ],
 };
 function adLibraryHtml(kw) {
   const ads = ADS[kw] || [];

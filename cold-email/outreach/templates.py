@@ -106,6 +106,7 @@ ADS_FIX = "So our team calls every lead first and only passes on the ones ready 
 ADS_ASK = "Book a call here {meeting_link}\n\nOr fill in this form and we'll call you {form_link}\n\nWhich works better?"
 ADS_LINKS = "Book a call here {meeting_link} or fill in this form and we'll call you {form_link}"
 ADS_OPEN = {
+    "R": "Saw {business} is running ads on Facebook and Instagram",
     "N": "We couldn't see any Facebook or Instagram ads for {business}",
     "G": "Quick one about Facebook and Instagram ads for {business}",
 }
@@ -204,7 +205,7 @@ BOOKING_QUESTION_ANSWERS = [
 ]
 BOOKING_DRAFT_QUESTION_CLOSE = "Happy to show you a quick walkthrough for {business}. Easiest to chat on WhatsApp. Our number is {whatsapp}"
 
-CAMPAIGN_OF_SEGMENT = {"A": "website", "B": "website", "C": "website", "N": "ads", "G": "ads", "K": "booking"}
+CAMPAIGN_OF_SEGMENT = {"A": "website", "B": "website", "C": "website", "N": "ads", "G": "ads", "R": "ads", "K": "booking"}
 
 # Follow ups: same thread, each one short and from a different angle, so a lead hears from us regularly
 # without reading the same email twice. Days are in schedule.FOLLOW_UP_DAYS (3, 7, 14, 30, 60, 90).
@@ -293,6 +294,11 @@ NEXT_VARIANT_IDEAS = {
         "Name their niche: 'most salons we talk to take bookings on WhatsApp'",
         "Ask 'Do bookings ever get missed when it's busy?' as the whole question",
         "Shorter: the question about bookings and one line about {brand}",
+    ],
+    "R": [
+        "Ask how many of their ad enquiries last month turned into bookings, as the whole question",
+        "Name the ad they're running and what kind of enquiries it probably brings",
+        "Shorter: the observation, the screening line and the question",
     ],
     "N": [
         "Name their niche: 'most salons near you are running ads right now' (only if you checked)",

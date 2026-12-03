@@ -133,8 +133,8 @@ const SECTION_HINT = {
   contact: 'Businesses with no website, or a dead or weak one, and a WhatsApp or phone number. Their Instagram shows if they are real and active. Export them to Google Contacts and message them on WhatsApp.',
 };
 const exportedIn = (l, section) => (section === 'contact' ? l.contactsExportedAt : l.coldEmailExportedAt);
-/** Each tab shows what its own Find found (leads found before 4.1, by the Ad Library or by you, show in both). */
-const foundFor = (l, section) => !l.foundFor || !l.foundFor.length || l.foundFor.includes(section);
+/** Each tab shows what its own Find found. Leads from before 4.1 have no tab: they stay in the email tab only. */
+const foundFor = (l, section) => (section === 'contact' ? !!(l.foundFor && l.foundFor.includes('contact')) : !l.foundFor || !l.foundFor.length || l.foundFor.includes('email'));
 /** New leads that match someone you contacted, exported or imported before: hidden unless asked for. */
 const contactedBefore = (l) => (l.status === 'new' && !l.contactedAt ? LH.historyHit(l, S.history) : null);
 /** Everything the table needs to know about a lead, worked out once per render. */

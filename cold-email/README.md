@@ -195,7 +195,9 @@ There is an empty template in `leads/sample/lead-template.csv`.
   pain (ads that bring job seekers and suppliers), what we do about it (our team calls every lead first), the offer
   with no risk (no setup fee, one flat monthly rate, no qualified lead in 14 days means a full refund), then one easy
   step: book a call, or the form. `ADS_SETUP_PRICE` (0 = no setup fee), `ADS_MONTHLY_PRICE` (850) and
-  `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`. Version A of the first email states the price, B doesn't.
+  `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`. What Lead Hunter found in the Ad Library picks the first line:
+  running ads (segment R): "Saw X is running ads on Facebook and Instagram", none (N): "We couldn't see any…",
+  not checked (G): "Quick one about Facebook and Instagram ads for X". Version A of the first email states the price, B doesn't.
 - **Every day, Dubai time:** spread from 8:00 to 22:45, never two emails from one inbox within a
   minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).

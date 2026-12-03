@@ -317,7 +317,7 @@ def preview(con, s: config.Settings, campaign: str = "") -> List[Dict]:
             out.append({"segment": report.SEGMENT_NAMES[seg], "to": lead["email"], "subject": subject, "text": full,
                         "version": "AB"[n % 2]})
     if campaign in ("ads", "booking") and not out:  # nothing imported yet: show what the emails look like for a made up business
-        for seg in (("N", "G") if campaign == "ads" else ("K",)):
+        for seg in (("R", "N", "G") if campaign == "ads" else ("K",)):
             for v in "AB":
                 sample = {"segment": seg, "campaign": campaign, "business": "Glossy PPF", "first_name": "", "area": "Al Quoz",
                           "observation": "", "source": "", "instagram": "", "address": ""}
@@ -357,7 +357,7 @@ def _import_job(log, campaign="auto"):
         for _, why in r["rejected"]:
             reasons[why] = reasons.get(why, 0) + 1
         out.append({"file": r["file"], "imported": st["imported"], "rows": st["rows"], "A": st["seg_A"], "B": st["seg_B"],
-                    "C": st["seg_C"], "N": st["seg_N"], "G": st["seg_G"], "K": st["seg_K"], "skip": st["seg_SKIP"],
+                    "C": st["seg_C"], "N": st["seg_N"], "G": st["seg_G"], "R": st["seg_R"], "K": st["seg_K"], "skip": st["seg_SKIP"],
                     "campaign": config.CAMPAIGNS[r.get("campaign", "website")], "duplicate": st["duplicate"], "invalid": st["invalid"],
                     "suppressed": st["suppressed"], "handled": st["handled"], "fixed": st["fixed"], "fixes": r.get("fixes", [])[:3],
                     "reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:6]})

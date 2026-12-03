@@ -633,7 +633,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--campaign", choices=["auto", "website", "ads", "booking"], default="auto",
                     help="website or ads (Meta ads). auto: Lead Hunter's Meta ads export is ads, the rest website")
     sp = sub.add_parser("preview", help="show the segments and sample emails")
-    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "K", "a", "b", "c", "n", "g", "k"])
+    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "R", "K", "a", "b", "c", "n", "g", "r", "k"])
     sp.add_argument("--count", type=int, default=3)
     sp = sub.add_parser("test-email", help="send ONE real test email to yourself (asks first)")
     sp.add_argument("--to")
