@@ -183,9 +183,9 @@ There is an empty template in `leads/sample/lead-template.csv`.
   up hardest in their first 14 days, and every inbox keeps a little warm up going (about 4 a day) once there are two.
 - **Each inbox looks after itself.** 3 bounces in a day, a reply that mentions spam, or its mail server refusing the
   login or our emails pauses only that inbox (the dashboard shows why, with a Resume button). The others carry on.
-- **Website and Meta ads emails end with two next steps:** book a call (`MEETING_LINK`, your Calendly) first, or
-  fill in the form (`FORM_LINK`) and the team reaches out. Elheen emails point to `ELHEEN_LINK` (elheen.com)
-  instead. These three are the only links allowed in a cold email, and they don't count towards the 80 words.
+- **Website emails end with two next steps** (Meta ads emails have them in the PS): book a call (`MEETING_LINK`,
+  your Calendly) first, or fill in the form (`FORM_LINK`) and the team reaches out. Elheen emails point to `ELHEEN_LINK` (elheen.com)
+  instead. These three are the only links allowed in a cold email, and they don't count towards the word limit.
 - **Two campaigns.** Website: segments A new business, B no website, C outdated website, at the website price
   (749 AED unless you change it), nothing upfront, paid once they're happy with it. Built on Alex Hormozi's cold
   outreach principles: a first line about their business (just opened, no website, or what's wrong with theirs), the
@@ -194,19 +194,17 @@ There is an empty template in `leads/sample/lead-template.csv`.
   then one easy step: book a call, or the form, and "Which works better?". The 480 AED a month only appears in your
   reply drafts when someone asks. Version A shows the website price, version B describes the same offer without
   numbers. Emails are written as "we" (RizcoReach). Meta ads: N (Lead Hunter
-  found no Meta ads, and the email says so), G (not checked, so the email makes no claim), and businesses already
-  running ads are skipped. Each inbox sends Website, Meta ads or both.
-- **Meta ads emails sell the appointment setters:** most agencies pass on every form fill, your appointment setters
-  call or WhatsApp every enquiry first to check they're genuine and interested, and only qualified people reach the
-  business. Built on Alex Hormozi's cold outreach principles and your WhatsApp script: a first line about them (what
-  the Ad Library showed, and their area), the pain (most agencies pass on every enquiry and many aren't serious),
-  what we do about it (our team calls or WhatsApps each one first, so you only speak to real customers), the offer
-  with no risk (no setup fee, 850 AED a month, no qualified lead in 14 days means a full refund), then two easy
-  steps: book a call, or fill in the form and the team gets in touch, and "Which works better?". `ADS_SETUP_PRICE` (0 = no setup fee), `ADS_MONTHLY_PRICE` (850) and
-  `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`. What Lead Hunter found in the Ad Library picks the first line:
-  running ads (segment R): "Saw X in Al Quoz is running ads on Facebook and Instagram", none (N): "We checked and
-  couldn't see any Facebook or Instagram ads for X…", not checked (G): "Came across X in Al Quoz and had an idea for
-  your Facebook and Instagram ads". Version A of the first email states the price, B doesn't.
+  found no Meta ads, and the email says so), R (running ads) and G (not checked), where the email makes no claim. Each inbox sends Website, Meta ads or both.
+- **Meta ads emails sell the appointment setters**, following your script: "We came across X in Al Quoz and
+  noticed you're not running any Facebook or Instagram ads" (only when Lead Hunter's Ad Library check found none;
+  otherwise "and had a quick question about Facebook and Instagram ads"), then the pain (most agencies just pass on
+  every lead that fills a form, and a lot are job seekers or suppliers wasting your time), what your appointment
+  setters do (call or WhatsApp each lead, and only the ones ready for a quick consultation are sent over), and "Want
+  me to send you a quick explanation of how it all works?". Under the signature a PS gives the two quick ways in:
+  book a call at a time that suits them, or fill in the form and one of the team reaches out within 24 hours.
+  Version A's PS also has the price and the refund (no setup fee, 850 AED a month, no qualified lead in 14 days
+  means a full refund), version B's doesn't. Up to 100 words, the PS not counted. `ADS_SETUP_PRICE` (0 = no setup
+  fee), `ADS_MONTHLY_PRICE` (850) and `ADS_GUARANTEE_DAYS` (14, 0 = no guarantee) in `.env`.
 - **Every day, Dubai time:** spread from 8:00 to 22:45, never two emails from one inbox within a
   minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).
@@ -220,7 +218,7 @@ There is an empty template in `leads/sample/lead-template.csv`.
 - **Not now:** someone who replies "not now" or "not yet" comes back on your Reply to these list 60 days later,
   with a check in drafted for you. You send it yourself.
 - **Copy:** plain text, no images, no tracking, no links in any cold email except your booking page and form
-  (Elheen: elheen.com); your work goes inside the reply when someone says yes, first emails under 80 words, no dashes or semicolons, ends with the opt out line. All wording lives in `outreach/templates.py`.
+  (Elheen: elheen.com); your work goes inside the reply when someone says yes, first emails under 80 words (Meta ads: 100, the PS not counted), no dashes or semicolons, ends with the opt out line. All wording lives in `outreach/templates.py`.
 - **A/B test:** half of each segment gets version A (with the price line), half version B (without). After 100 sends
   each, the report names the winner and suggests the next test.
 - **Automatic pause** (until you press **Resume sending** on the dashboard, or `rizco resume`): 3 bounces in one

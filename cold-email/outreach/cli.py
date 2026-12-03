@@ -162,7 +162,7 @@ def cmd_preview(args) -> int:
         for n, lead in enumerate(leads[: args.count]):
             variant = "AB"[n % 2]
             subject, body, full = templates.first_email(lead, variant, s)
-            problems, warnings = templates.lint(subject, body, full, 0)
+            problems, warnings = templates.lint(subject, body, full, 0, templates.allowed_links(s), templates.word_limit(lead))
             print("\n" + "-" * 72)
             print("Sample %d, version %s (%s), to %s, %d words" % (n + 1, variant, "with price" if variant == "A" else "no price",
                                                                   lead["email"], templates.word_count(body)))

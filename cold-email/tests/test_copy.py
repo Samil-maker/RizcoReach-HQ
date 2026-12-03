@@ -177,21 +177,26 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
     for niche in ("Dental clinics", "Interior designers", "Gyms"):
         for seg in "NGR":
             subject, body, full = templates.first_email(ads(niche, seg=seg), "A", s)
-            assert "Glow" in body.splitlines()[2], "the first line is about them"
-            assert "Most agencies pass on every enquiry and many aren't serious" in body      # the pain
-            assert "Our team calls or WhatsApps each one first so you only speak to real customers" in body
-            assert "No setup fee, just 850 AED a month. No qualified lead in 14 days? Full refund" in body
-            assert "our team will contact you https://www.rizcoreach.ae/contact" in body       # the form: the team calls
+            assert body.splitlines()[2].startswith("We came across Glow"), "the first line is about them"
+            assert ("noticed you're not running any Facebook or Instagram ads" in body) == (seg == "N")   # only when checked
+            assert "a lot of them aren't serious. Just job seekers or suppliers wasting your time" in body   # the pain
+            assert "Our appointment setters personally call or WhatsApp each of your leads" in body
+            assert "so you only speak to real customers" in body
+            assert body.rstrip().endswith("Want me to send you a quick explanation of how it all works?")
+            assert "http" not in body                                                          # the links are in the PS
+            ps = full[full.index("\nPS "):]
+            assert "There's no setup fee, just 850 AED a month" in ps and "refund our fee in full" in ps
+            # Book a call first, the form second, and the team reaches out within 24 hours.
+            assert ps.index("https://calendly.com/rizcoreachhq/30min") < ps.index("https://www.rizcoreach.ae/contact")
+            assert "one of our team will reach out within 24 hours" in ps and full.rstrip().endswith(templates.OPT_OUT)
+            assert full.index("Samil") < full.index("\nPS ")                                 # under the signature
             assert "free" not in full.lower() and "Nothing upfront" not in full
-            prose = body.replace(s.meeting_link, " ").replace(s.form_link, " ")
-            assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(prose) < 80
-            # Book a call first (more meetings), the form second, then a question.
-            assert body.index("https://calendly.com/rizcoreachhq/30min") < body.index("https://www.rizcoreach.ae/contact")
-            assert body.rstrip().endswith("Which works better?")
+            assert templates.lint(subject, body, full, 0, templates.allowed_links(s), templates.word_limit(ads(niche)))[0] == []
+            assert templates.word_count(body) < 100
     # Any other link in a first email is still refused.
     assert any("link" in p for p in templates.lint("Glow enquiries", "Hi there See https://other.example/x", "Hi there See https://other.example/x\n\n" + templates.OPT_OUT, 0)[0])
-    b = templates.first_email(ads("Dental clinics"), "B", s)[1]
-    assert "AED" not in b and "No setup fee and one flat monthly rate. No qualified lead in 14 days? Full refund" in b  # B has no price
+    _, b, f = templates.first_email(ads("Dental clinics"), "B", s)
+    assert "AED" not in f and "PS If you'd like to talk sooner" in f   # B has no price
     d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
     assert "There's no setup fee, just 850 AED a month and if you don't get a qualified lead in the first 14 days we refund our fee in full." in d
     assert d.index("calendly.com") < d.index("rizcoreach.ae/contact") < d.index("WhatsApp us")
@@ -200,8 +205,8 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
     # Your own numbers: a setup fee, a different price, no guarantee.
     env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900", "ADS_GUARANTEE_DAYS": "0"})
     assert (env_s.ads_setup_price, env_s.ads_monthly_price, env_s.ads_guarantee_days) == (1200, 900, 0)
-    body = templates.first_email(ads("Gyms"), "A", env_s)[1]
-    assert "1,200 AED to set up, then 900 AED a month. Stop any time" in body and "refund" not in body
+    full = templates.first_email(ads("Gyms"), "A", env_s)[2]
+    assert "It's 1,200 AED to set up and then 900 AED a month." in full and "refund" not in full
     assert config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "0"}).ads_setup_price == 0
 
 
@@ -244,7 +249,9 @@ def test_a_very_long_business_name_still_fits_in_80_words():
         prose = body
         for u in templates.allowed_links(s):
             prose = prose.replace(u, " ")
-        assert templates.word_count(prose) < 80 and templates.lint(subject, body, full, 0, templates.allowed_links(s))[0] == []
+        limit = templates.word_limit(lead)
+        assert templates.word_count(prose) < limit and templates.lint(subject, body, full, 0, templates.allowed_links(s), limit)[0] == []
     lead = {"segment": "G", "campaign": "ads", "business": "Glow", "first_name": "", "area": "Al Quoz",
             "observation": "", "source": "", "instagram": "", "address": ""}
-    assert "Came across Glow in Al Quoz and had an idea for your Facebook and Instagram ads" in templates.first_email(lead, "A", s)[1]
+    assert "We came across Glow in Al Quoz and had a quick question about Facebook and Instagram ads" in templates.first_email(lead, "A", s)[1]
+    assert templates.word_limit(lead) == 100 and templates.word_limit(dict(lead, segment="B", campaign="website")) == 80
