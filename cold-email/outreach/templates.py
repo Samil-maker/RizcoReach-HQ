@@ -57,20 +57,29 @@ for _v, _offer in WEB_OFFER.items():
 # Price: no setup fee unless ADS_SETUP_PRICE says so, one flat monthly rate (ADS_MONTHLY_PRICE), and the fee back if
 # there's no qualified lead in the first ADS_GUARANTEE_DAYS days. Version A states the price, version B doesn't.
 ADS_SUBJECT = "{subject_business} enquiries"
-ADS_PAIN = ("Most agencies pass on every enquiry and many aren't serious. Our team calls or WhatsApps each one first "
-            "so you only speak to real customers")
-# Two next steps: book a call first, or the form and the team gets in touch.
-ADS_ASK = "Book a call here {meeting_link}\n\nOr fill in this form and our team will contact you {form_link}\n\nWhich works better?"
-ADS_LINKS = "Book a call here {meeting_link} or fill in this form and our team will contact you {form_link}"
-# The first line is what Lead Hunter found about them (Ad Library check), with their area when it fits.
+# Your script: where we found them (and that they run no ads, when the Ad Library showed none), the pain (agencies
+# pass on every form fill and many are job seekers or suppliers), what our appointment setters do about it, and an
+# easy yes. The PS, under the signature, gives the two quick ways in: book a call, or the form. Version A's PS also
+# has the price and the refund, version B's doesn't. Up to 100 words (MAX_WORDS), the PS not counted.
 ADS_OPEN = {
-    "R": "Saw {business}[[ in {area}]] is running ads on Facebook and Instagram",
-    "N": "We checked and couldn't see any Facebook or Instagram ads for {business}[[ in {area}]]",
-    "G": "Came across {business}[[ in {area}]] and had an idea for your Facebook and Instagram ads",
+    "N": "We came across {business}[[ in {area}]] and noticed you're not running any Facebook or Instagram ads",
+    "R": "We came across {business}[[ in {area}]] and had a quick question about Facebook and Instagram ads",
+    "G": "We came across {business}[[ in {area}]] and had a quick question about Facebook and Instagram ads",
 }
+ADS_PAIN = ("Most agencies just pass on every lead that fills a form and a lot of them aren't serious. Just job seekers or "
+            "suppliers wasting your time")
+ADS_FIX = ("Our appointment setters personally call or WhatsApp each of your leads to check they're genuine and "
+           "interested. Once we know they're ready for a quick consultation we send them over, so you only speak to "
+           "real customers")
+ADS_ASK_ONE = "Want me to send you a quick explanation of how it all works?"
+ADS_PS_LINKS = ("If you'd like to talk sooner you can book a call at a time that suits you here {meeting_link}\n\n"
+                "Or fill in the form at {form_link} and one of our team will reach out within 24 hours")
+ADS_PS = {"A": "PS {ads_price_line}\n\n" + ADS_PS_LINKS, "B": "PS " + ADS_PS_LINKS}
+ADS_LINKS = "Book a call here {meeting_link} or fill in this form and our team will contact you {form_link}"
 for _seg, _open in ADS_OPEN.items():
-    FIRST_EMAIL[(_seg, "A")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n{ads_offer_short}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_ASK)
-    FIRST_EMAIL[(_seg, "B")] = "Hi {greeting_name}\n\n%s\n\n%s\n\n{ads_offer_plain}. {ads_guarantee}\n\n%s" % (_open, ADS_PAIN, ADS_ASK)
+    for _v in "AB":
+        FIRST_EMAIL[(_seg, _v)] = "Hi {greeting_name}\n\n%s\n\n%s\n\n%s\n\n%s" % (_open, ADS_PAIN, ADS_FIX, ADS_ASK_ONE)
+MAX_WORDS = {"ads": 100}   # every other first email stays under 80
 
 # Each follow up a different angle (Hormozi: keep adding value, never "just following up" twice).
 ADS_FOLLOW_UP = {
@@ -396,6 +405,7 @@ def first_email(lead, variant: str, settings: Settings) -> Tuple[str, str, str]:
     values = lead_vars(lead, settings)
     segment = lead["segment"]
     template = FIRST_EMAIL[(segment, variant)]
+    limit = word_limit(lead)
     full_plan, short_plan, shortest_plan = PLAN_LINE
     # Under 80 words: keep their area if we can (it shows we looked), then the longest plan line that fits. A very
     # long business name is shortened the way the subject line does it ("Al Noor Premium") as the last resort.
@@ -407,11 +417,17 @@ def first_email(lead, variant: str, settings: Settings) -> Tuple[str, str, str]:
         prose = body
         for u in allowed_links(settings):  # your own links don't count as words
             prose = prose.replace(u, " ")
-        if word_count(prose) < 80:
+        if word_count(prose) < limit:
             break
     subject = render(ADS_SUBJECT if segment in ADS_OPEN else BOOKING_SUBJECT if segment == "K" else SUBJECT, values)
-    full = "%s\n\n%s\n\n%s" % (body, signature(values), OPT_OUT)
+    ps = ("\n\n" + render(ADS_PS[variant], values)) if segment in ADS_OPEN else ""
+    full = "%s\n\n%s%s\n\n%s" % (body, signature(values), ps, OPT_OUT)
     return subject, body, full
+
+
+def word_limit(lead) -> int:
+    """How many words a first email may have (the Meta ads one is longer: your script, with the PS not counted)."""
+    return MAX_WORDS.get(campaign_of_values(lead), 80)
 
 
 def follow_up(lead, step: int, settings: Settings) -> Tuple[str, str]:
@@ -483,7 +499,8 @@ def allowed_links(settings) -> Tuple[str, ...]:
                              getattr(settings, "elheen_link", "")) if u)
 
 
-def lint(subject: str, body: str, full: str, step: int, allowed: Tuple[str, ...] = (config.DEFAULT_MEETING_LINK, config.DEFAULT_FORM_LINK, config.DEFAULT_ELHEEN_LINK)) -> Tuple[List[str], List[str]]:
+def lint(subject: str, body: str, full: str, step: int, allowed: Tuple[str, ...] = (config.DEFAULT_MEETING_LINK, config.DEFAULT_FORM_LINK, config.DEFAULT_ELHEEN_LINK),
+         limit: int = 80) -> Tuple[List[str], List[str]]:
     """(problems, warnings). Any problem stops that email from being sent. Your own booking and form links are fine."""
     problems: List[str] = []
     warnings: List[str] = []
@@ -501,8 +518,8 @@ def lint(subject: str, body: str, full: str, step: int, allowed: Tuple[str, ...]
         problems.append("does not end with the opt out line")
     if step == 0:
         n = word_count(body)
-        if n >= 80:
-            problems.append("too long: %d words (keep it under 80)" % n)
+        if n >= limit:
+            problems.append("too long: %d words (keep it under %d)" % (n, limit))
         if _URL.search(full):
             problems.append("has a link (no links in the first email)")
         sw = len(subject.split())

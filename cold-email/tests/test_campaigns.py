@@ -57,11 +57,11 @@ def test_ads_emails_wait_for_approval_and_go_from_the_ads_inbox(project, con, sm
     sender.SendRun(con, s).run()
     sent = {m["To"]: m for m in smtp.outbox}
     assert set(sent) == {"info@glowdental.ae", "book@quietspa.ae", "hello@busygym.ae"}
-    assert "Saw Busy Gym in JLT is running ads on Facebook and Instagram" in sent["hello@busygym.ae"].get_content()   # what the Ad Library showed
+    assert "We came across Busy Gym in JLT and had a quick question about Facebook and Instagram ads" in sent["hello@busygym.ae"].get_content()   # what the Ad Library showed
     glow = sent["info@glowdental.ae"]
     assert glow["From"] == "Samil <rizco.ads@gmail.com>" and glow["Subject"] == "Glow Dental Clinic enquiries"
-    assert "couldn't see any Facebook or Instagram ads for Glow Dental" in glow.get_content()
-    assert "couldn't see any" not in sent["book@quietspa.ae"].get_content()  # not checked: no claim
+    assert "noticed you're not running any Facebook or Instagram ads" in glow.get_content()
+    assert "not running any" not in sent["book@quietspa.ae"].get_content()  # not checked: no claim
 
 
 def test_ads_reply_gets_an_ads_draft(project, con, smtp, dns_pass, fake_clock, fake_web):
