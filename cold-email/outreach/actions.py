@@ -64,11 +64,11 @@ def mark(con, email: str, what: str, note: Optional[str] = None) -> Tuple[bool, 
             fields.update(segment="C" if lead["website"] else lead["segment"],
                           observation=names.no_dashes(note.strip().rstrip(".")), observation_kind="yours",
                           segment_reason="requeued by you with your own observation")
-        elif lead["segment"] not in ("A", "B", "C", "N", "G", "K") and (lead["campaign"] or "website") == "ads":
+        elif lead["segment"] not in ("A", "B", "C", "N", "G", "R", "K") and (lead["campaign"] or "website") == "ads":
             fields.update(segment="G", segment_reason="requeued by you (general Meta ads email)")
-        elif lead["segment"] not in ("A", "B", "C", "N", "G", "K") and (lead["campaign"] or "website") == "booking":
+        elif lead["segment"] not in ("A", "B", "C", "N", "G", "R", "K") and (lead["campaign"] or "website") == "booking":
             fields.update(segment="K", segment_reason="requeued by you")
-        elif lead["segment"] not in ("A", "B", "C", "N", "G", "K"):
+        elif lead["segment"] not in ("A", "B", "C", "N", "G", "R", "K"):
             if not lead["website"]:
                 fields.update(segment="B", segment_reason="requeued by you")
             else:
@@ -77,7 +77,7 @@ def mark(con, email: str, what: str, note: Optional[str] = None) -> Tuple[bool, 
         if note and (lead["campaign"] or "website") == "booking":
             fields.update(segment="K", observation=None, observation_kind=None, segment_reason="requeued by you")
         if note and (lead["campaign"] or "website") == "ads":
-            fields.update(segment=lead["segment"] if lead["segment"] in ("N", "G") else "G", observation=None,
+            fields.update(segment=lead["segment"] if lead["segment"] in ("N", "G", "R") else "G", observation=None,
                           observation_kind=None, segment_reason="requeued by you")
         if fields.get("segment", lead["segment"]) == "C" and not (fields.get("observation") or lead["observation"]):
             fields.update(observation=segment.OBSERVATIONS["generic"], observation_kind="generic")

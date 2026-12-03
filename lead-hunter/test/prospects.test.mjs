@@ -74,3 +74,22 @@ test('email searches: Facebook pages and directory listings that show an email, 
   assert.deepEqual([items[2].website, items[2].emails], ['https://bloomnails.ae/', ['bloomnails@gmail.com', 'info@bloomnails.ae']]);
   assert.equal(LH.prospectKeys(items[1]).join(), 'e:fixit.ac@hotmail.com');
 });
+
+test('the Ad Library check: their own ads by name or Facebook page, never a stranger\'s, and no claim when it did not load', () => {
+  const lead = { pageName: 'Glow Ladies Salon', socials: { facebook: 'https://www.facebook.com/glowladiessalon/' } };
+  const t0 = Date.UTC(2026, 9, 1);
+  const ads = [
+    { pageId: '1', pageName: 'Glow Ladies Salon', pageUrl: 'https://www.facebook.com/glowladiessalon', active: true, start: t0 },
+    { pageId: '1', pageName: 'Glow Ladies Salon', pageUrl: 'https://www.facebook.com/glowladiessalon', active: true, start: t0 + 864e5 },
+    { pageId: '2', pageName: 'Glow Car Wash', pageUrl: 'https://www.facebook.com/glowcarwash', active: true, start: t0 },
+  ];
+  assert.deepEqual(LH.adsVerdict(lead, ads), { state: 'running', count: 2, since: t0, pageName: 'Glow Ladies Salon' });
+  assert.equal(LH.adsVerdict({ pageName: 'Rose Petal Spa' }, ads).state, 'none', 'other businesses with ads are not theirs');
+  assert.equal(LH.adsVerdict({ pageName: 'Bloom' }, [{ pageName: 'Something else', pageUrl: 'https://www.facebook.com/bloomdxb', active: true }].concat([]), true).state, 'none');
+  assert.equal(LH.adsVerdict({ pageName: 'Bloom', socials: { facebook: 'https://www.facebook.com/bloomdxb/' } }, [{ pageName: 'Bloom Dubai Official', pageUrl: 'https://www.facebook.com/bloomdxb', active: true }]).state, 'running', 'their own page');
+  assert.equal(LH.adsVerdict(lead, [], false).state, 'unknown', 'the search did not load: no claim');
+  assert.equal(LH.adsVerdict(lead, [], true).state, 'none');
+  assert.equal(LH.adsCheckText({ adsCheck: { state: 'running' } }), 'running ads');
+  assert.equal(LH.adsCheckText({ adsCheck: { state: 'none' } }), 'not running ads');
+  assert.equal(LH.adsCheckText({ adsCheck: { state: 'unknown' } }), '');
+});

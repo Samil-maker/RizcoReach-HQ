@@ -43,6 +43,7 @@ FIELDS: Dict[str, List[str]] = {
     "segment": ["segment"],
     "status": ["status", "lead status", "stage"],
     "meta_ads": ["meta ads", "meta ads status", "running meta ads", "facebook ads"],
+    "ads_check": ["ads check", "ad library", "ads_check"],
     "tags": ["tags", "labels"],
     "campaign": ["campaign"],
 }
@@ -179,7 +180,7 @@ def clean_row(row: Dict[str, str], mapping: Dict[str, str]) -> Tuple[Optional[Di
         "source": get("source"),
         "notes": get("notes"),
         "segment": get("segment"),
-        "meta_ads": get("meta_ads"),
+        "meta_ads": get("meta_ads") or get("ads_check"),
         "tags": get("tags"),
         "campaign": get("campaign"),
         "raw_json": json.dumps(row, ensure_ascii=False),
@@ -379,7 +380,7 @@ def summary_lines(result: Dict) -> List[str]:
         ("  Elheen: %d to email | skipped %d" % (s["seg_K"], s["seg_SKIP"])) if result.get("campaign") == "booking" else
         ("  Segments: A new business %d | B no website %d | C outdated website %d | Skip %d"
          % (s["seg_A"], s["seg_B"], s["seg_C"], s["seg_SKIP"])) if result.get("campaign") != "ads" else
-        ("  Meta ads: no ads running %d | not checked %d | already running ads, skipped %d" % (s["seg_N"], s["seg_G"], s["seg_SKIP"])),
+        ("  Meta ads: running ads %d | no ads running %d | not checked %d | skipped %d" % (s["seg_R"], s["seg_N"], s["seg_G"], s["seg_SKIP"])),
     ]
     if s.get("elheen_too"):
         lines.append("  Elheen too: %d of them also get the Elheen emails, from the Elheen inbox (never on the same day)" % s["elheen_too"])

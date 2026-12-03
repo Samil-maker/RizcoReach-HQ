@@ -303,8 +303,22 @@
     return '';
   }
   /* ---------------------------------------------------------------- boot */
+  /* The Ad Library check: Lead Hunter opened this search for one business. Read what shows, report it, nothing more. */
+  async function checkMode() {
+    let wall = '';
+    for (let i = 0; i < 12; i++) {
+      await sleep(1000);
+      scanEmbedded();
+      wall = blockedBy((document.body && document.body.innerText) || '');
+      if (wall || (state.answered && i >= 3) || (state.queue.length && i >= 2)) break;
+    }
+    if (!wall && !state.queue.length) scanDom();
+    const ads = state.queue.map((a) => ({ pageId: a.pageId, pageName: a.pageName, pageUrl: a.pageUrl, active: a.active, start: a.start }));
+    send({ type: 'adscheck:result', blocked: wall, answered: state.answered, ads: ads.slice(0, 50) });
+  }
   async function boot() {
     const first = await send({ type: 'hello', ctx: context() });
+    if (first && first.check) return checkMode();
     mountHud();
     scanEmbedded();
     setInterval(() => {

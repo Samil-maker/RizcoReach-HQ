@@ -27,7 +27,7 @@ def test_lead_hunter_meta_ads_export_becomes_the_ads_campaign(project, con, fake
     assert r["campaign"] == "ads" and r["stats"]["imported"] == 3
     by = {l["email"]: l for l in con.execute("SELECT * FROM leads")}
     assert by["info@glowdental.ae"]["campaign"] == "ads" and by["info@glowdental.ae"]["segment"] == "N"
-    assert by["hello@busygym.ae"]["segment"] == "SKIP" and by["hello@busygym.ae"]["status"] == "skipped"
+    assert by["hello@busygym.ae"]["segment"] == "R" and by["hello@busygym.ae"]["status"] == "queued"   # running ads: its own opener
     assert by["book@quietspa.ae"]["segment"] == "G"
     assert by["info@glowdental.ae"]["site_json"] is None  # no website checks for Meta ads leads
 
@@ -56,7 +56,8 @@ def test_ads_emails_wait_for_approval_and_go_from_the_ads_inbox(project, con, sm
     fake_clock.set(datetime(2026, 11, 10, 9, 0, tzinfo=clock.TZ))
     sender.SendRun(con, s).run()
     sent = {m["To"]: m for m in smtp.outbox}
-    assert set(sent) == {"info@glowdental.ae", "book@quietspa.ae"}  # the gym already runs ads: skipped
+    assert set(sent) == {"info@glowdental.ae", "book@quietspa.ae", "hello@busygym.ae"}
+    assert "Saw Busy Gym is running ads on Facebook and Instagram" in sent["hello@busygym.ae"].get_content()   # what the Ad Library showed
     glow = sent["info@glowdental.ae"]
     assert glow["From"] == "Samil <rizco.ads@gmail.com>" and glow["Subject"] == "Glow Dental Clinic enquiries"
     assert "couldn't see any Facebook or Instagram ads for Glow Dental" in glow.get_content()
@@ -178,3 +179,21 @@ def test_elheen_follow_ups(project):
     for v in "AB":
         subject, body, full = templates.first_email(dict(lead, area="Jumeirah Lake Towers"), v, s)
         assert templates.lint(subject, body, full, 0)[0] == [] and templates.word_count(body) < 80
+
+
+def test_lead_hunters_ad_library_check_picks_the_opener(project, con, fake_web):
+    """A cold email file from Lead Hunter (ads_check column) sent as Meta ads: running ads, none, or not checked."""
+    from test_flow import write_csv
+
+    header = ["business_name", "email", "website", "source", "notes", "segment", "ads_check"]
+    rows = [["Busy Gym", "hello@busygym2.ae", "", "Google Maps", "", "B", "running ads"],
+            ["Quiet Clinic", "hi@quietclinic.ae", "", "Google Maps", "", "B", "not running ads"],
+            ["New Cafe", "hi@newcafe2.ae", "", "Google Maps", "", "B", ""]]
+    path = write_csv(project, "rizcoreach-cold-email-2026-12-03.csv", rows, header)
+    r = importer.import_file(con, path, log=lambda *a: None, campaign="ads")
+    got = {l["email"]: l["segment"] for l in con.execute("SELECT email, segment FROM leads WHERE campaign='ads'")}
+    assert got == {"hello@busygym2.ae": "R", "hi@quietclinic.ae": "N", "hi@newcafe2.ae": "G"}
+    assert r["stats"]["seg_R"] == 1
+    # Chosen automatically, the same file stays a website file: ads_check alone doesn't make it Meta ads.
+    path = write_csv(project, "rizcoreach-cold-email-2026-12-04.csv", [["Other Gym", "x@othergym.ae", "", "Google Maps", "", "B", "running ads"]], header)
+    assert importer.import_file(con, path, log=lambda *a: None)["campaign"] == "website"

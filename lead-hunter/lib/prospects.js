@@ -92,6 +92,28 @@
     }
     return out;
   };
+  /**
+   * What the Meta Ad Library says about this business: { state: 'running' | 'none' | 'unknown', count, since,
+   * pageName }. ads: what an Ad Library search for its name showed ({ pageId, pageName, pageUrl, active, start }).
+   * An ad is theirs when the advertiser's name matches the business, or it's their own Facebook page. A search
+   * that didn't load (no results and no answer from Facebook) says nothing: unknown, never "not running ads".
+   */
+  LH.adsVerdict = (lead, ads, answered = true) => {
+    const name = (lead && lead.pageName) || '';
+    const fb = String(((lead && lead.socials) || {}).facebook || '').toLowerCase().replace(/\/+$/, '');
+    const theirs = (ads || []).filter((a) => {
+      if (!a) return false;
+      const url = String(a.pageUrl || '').toLowerCase().replace(/\/+$/, '');
+      return (fb && url && (url === fb || url.endsWith(fb.split('/').pop()))) || (name && LH.nameMatch(a.pageName || '', name) >= 0.9);
+    });
+    const live = theirs.filter((a) => a.active !== false);
+    if (live.length) {
+      const starts = live.map((a) => Number(a.start) || 0).filter(Boolean);
+      return { state: 'running', count: live.length, since: starts.length ? Math.min(...starts) : null, pageName: live[0].pageName || '' };
+    }
+    if (!answered && !(ads || []).length) return { state: 'unknown', count: 0, since: null, pageName: '' };
+    return { state: 'none', count: 0, since: null, pageName: '' };
+  };
   /** The Instagram result that is this business: the name matches, or the handle spells it. */
   LH.pickInstagram = (results, name) => {
     const want = LH.normName(name).replace(/[^a-z0-9]/g, '');

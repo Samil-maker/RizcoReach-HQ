@@ -25,7 +25,7 @@ function mergeProspect(lead, item, ctx) {
     lead.nameFrom = item.source;
   }
   if (ctx.niche && !lead.niche) lead.niche = ctx.niche;
-  if (ctx.mode) lead.foundFor = [...new Set([...(lead.foundFor || []), ctx.mode])]; // which tab's Find found it
+  if (ctx.mode) lead.foundFor = [...new Set([...(lead.foundFor || []), ...[].concat(ctx.mode)])]; // which tab's Find found it
   if (ctx.area && !lead.area) lead.area = ctx.area;
   const kw = (ctx.keyword || '').toLowerCase();
   if (kw && !lead.keywords.includes(kw)) lead.keywords.push(kw);
@@ -435,6 +435,80 @@ async function runFbEmails() {
 }
 chrome.alarms.onAlarm.addListener((a) => a.name === 'tick' && runFbEmails());
 
+/* ---------------------------------------------------------- Ad Library check */
+/* Research before the email: each email lead is looked up in the Meta Ad Library by its name, in the check tab, one
+   every few seconds. Whether it's running ads goes in the cold email file (ads_check), so the Meta ads email opens
+   with what's true for that business. A login wall or a security check pauses the checks with an alert. */
+let pendingAds = null;
+let adsBusy = false;
+const adsCheckFor = (tabId) => !!(pendingAds && pendingAds.tabId === tabId);
+const wantsAdsCheck = (l, settings) => !!l && !l.adsCheck && LH.coldEmailOpen(l) && !!LH.sendableEmail(l).email && LH.fit(l, settings).fit
+  && (!l.foundFor || !l.foundFor.length || l.foundFor.includes('email'));
+async function queueAdsCheck(ids, front = false) {
+  if (!ids.length) return;
+  await locked(async () => {
+    const { adsCheckQueue = [] } = await store.get('adsCheckQueue');
+    const rest = adsCheckQueue.filter((x) => !ids.includes(x));
+    await store.set({ adsCheckQueue: front ? [...ids, ...rest] : [...rest, ...ids] });
+  });
+  runAdsCheck();
+}
+/** Every few minutes: email leads with no Ad Library check yet join the queue. */
+async function sweepAdsCheck() {
+  const settings = await getSettings();
+  if (!settings.adsCheckAuto) return;
+  const { adsCheckQueue = [] } = await store.get('adsCheckQueue');
+  const ids = (await allLeads()).filter((l) => wantsAdsCheck(l, settings) && !adsCheckQueue.includes(l.id)).map((l) => l.id);
+  await queueAdsCheck(ids.slice(0, 200));
+}
+async function lookUpAds(lead) {
+  const tabId = await checkTab();
+  const url = LH.adLibraryUrl({ keyword: LH.shortName(lead.pageName) || lead.pageName, country: 'AE', activeOnly: true });
+  const res = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ timeout: true }), 30000);
+    pendingAds = { tabId, resolve: (r) => (clearTimeout(timer), resolve(r)) };
+    chrome.tabs.update(tabId, { url }).catch(() => resolve({ error: 'tab' }));
+  });
+  pendingAds = null;
+  if (res.timeout || res.error) {
+    const at = await chrome.tabs.get(tabId).then((t) => t.url || '').catch(() => '');
+    if (/facebook\.com\/(login|checkpoint)/.test(at)) return { blocked: /checkpoint/.test(at) ? 'Facebook showed a security check' : 'Facebook asked you to log in', url };
+    return { failed: true, url };
+  }
+  return { ...res, url };
+}
+async function runAdsCheck() {
+  if (adsBusy) return;
+  adsBusy = true;
+  try {
+    for (;;) {
+      const { adsCheckQueue = [], alerts = {} } = await store.get(['adsCheckQueue', 'alerts']);
+      if (!adsCheckQueue.length || alerts.adlib) break;
+      const id = adsCheckQueue[0];
+      const lead = await getLead(id);
+      if (lead && lead.pageName && !lead.adsCheck) {
+        const r = await withCheckTab(() => lookUpAds(lead)).catch((e) => ({ failed: true, error: String(e.message || e) }));
+        if (r.blocked) {
+          // This lead stays first in the queue; the checks wait until you sort it out and dismiss the alert.
+          await alertSource('adlib', r.blocked, r.url || '', 'Sort it out in the tab Lead Hunter opened, then press Dismiss.');
+          break;
+        }
+        const v = r.failed ? { state: 'unknown', count: 0, since: null, pageName: '' } : LH.adsVerdict(lead, r.ads || [], !!r.answered);
+        if (r.failed) logProblem('adlib', `${lead.pageName}: the Ad Library search did not load`);
+        await updateLead(id, (l) => (l.adsCheck = { ...v, at: now(), url: r.url }));
+        await sleep(jitter(4000, 8000)); // human pace on Facebook
+      }
+      await locked(async () => {
+        const { adsCheckQueue: q = [] } = await store.get('adsCheckQueue');
+        await store.set({ adsCheckQueue: q.filter((x) => x !== id) });
+      });
+    }
+  } finally {
+    adsBusy = false;
+  }
+}
+chrome.alarms.onAlarm.addListener((a) => a.name === 'tick' && sweepAdsCheck());
+
 /* ---------------------------------------------------------- Google Maps */
 /* Searches run in a Google Maps tab and the results list is read: it is the only place that shows Google's
    "Recently opened" label. (The Places API key in Settings is only used to look single businesses up.)
@@ -541,7 +615,7 @@ const sourcesOf = (cfg) => {
 /* The Ad Library part of a run: businesses whose ad says "grand opening" or "now open". It opens in its own tab (the
    Ad Library only loads ads while its tab is on screen) and runs alongside the searches, at most every
    adlibEveryHours (Settings), so pressing Find twice does not search the same ads twice. */
-async function autoAdlib(settings, country) {
+async function autoAdlib(settings, country, mode = 'email') {
   const { hunt } = await store.get('hunt');
   if (hunt && hunt.status === 'running') return false;
   const every = Math.max(0, Number(settings.adlibEveryHours) || 0) * 3600000;
@@ -549,7 +623,7 @@ async function autoAdlib(settings, country) {
   const { alerts = {} } = await store.get('alerts');
   if (alerts.adlib) return false;
   try {
-    await startHunt({ name: 'Opening ads', keywords: LH.OPENING_AD_KEYWORDS, country: country || settings.country, target: 150, maxLikes: 60000, maxDays: settings.newDays });
+    await startHunt({ name: 'Opening ads', keywords: LH.OPENING_AD_KEYWORDS, country: country || settings.country, target: 150, maxLikes: 60000, maxDays: settings.newDays, mode });
     return true;
   } catch (e) {
     await logProblem('adlib', String(e.message || e));
@@ -575,7 +649,7 @@ async function startFinder(cfg) {
   const searching = sources.some((x) => x !== 'adlib');
   if (searching && !all) throw new Error('No areas to search. Add some in Settings.');
   if (searching && !left.length && !adlib) throw new Error(`Every search of ${mix ? ALL_TYPES : preset.name} has been run. Press Start over to run them again.`);
-  const adlibStarted = adlib ? await autoAdlib(settings, settings.country) : false;
+  const adlibStarted = adlib ? await autoAdlib(settings, settings.country, modeOf(cfg)) : false;
   if (!searching || !left.length) {
     if (adlibStarted) return { mapsQ: [], adlib: true, mode: modeOf(cfg) };
     throw new Error(searching ? `Every search of ${mix ? ALL_TYPES : preset.name} has been run. Press Start over to run them again.` : `The Ad Library was searched less than ${settings.adlibEveryHours} hours ago. Tick another place to search.`);
@@ -916,7 +990,7 @@ async function addFromInstagram(p) {
   };
   const settings = await getSettings();
   const niche = LH.nicheOf({ keywords: [`${name} ${bio}`.toLowerCase()] }, settings);
-  const r = await ingestProspects([item], { niche, country: 'AE' });
+  const r = await ingestProspects([item], { niche, country: 'AE', mode: ['email', 'contact'] }); // added by you: both tabs
   return { added: r.added, ids: r.ids, contacted: r.contacted };
 }
 
@@ -1050,6 +1124,16 @@ Object.assign(handlers, {
     return { username: r.username, followers: r.followers_count, accountId: settings.igAccountId, longLived };
   },
   /** The check tab loaded a Facebook page: is it one Lead Hunter asked for? */
+  'adscheck:result': async (msg, sender) => {
+    if (pendingAds && sender.tab && sender.tab.id === pendingAds.tabId) pendingAds.resolve(msg);
+    return { ok: true };
+  },
+  /** Look these leads up in the Ad Library now (the lead panel), even if they were looked up before. */
+  'adscheck:check': async (msg) => {
+    for (const id of msg.ids || []) await updateLead(id, (l) => delete l.adsCheck);
+    await queueAdsCheck(msg.ids || [], true);
+    return { queued: (msg.ids || []).length };
+  },
   'fbpage:hello': async (msg, sender) => ({ read: !!(pendingFb && sender.tab && sender.tab.id === pendingFb.tabId), id: pendingFb && pendingFb.id }),
   'fbpage:result': async (msg, sender) => {
     if (pendingFb && sender.tab && sender.tab.id === pendingFb.tabId && msg.id === pendingFb.id) pendingFb.resolve(msg);
