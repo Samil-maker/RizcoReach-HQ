@@ -130,7 +130,7 @@ def test_send_day_respects_limits_windows_and_gaps(project, con, settings, smtp,
     assert m["From"] == "Samil <samilatrizcoreach@gmail.com>" and m["Subject"] == "Shop 0 website"
     assert m.get_content_type() == "text/plain" and not m.is_multipart()
     body = m.get_content()
-    assert "http" not in body and body.rstrip().endswith("Just reply no and we won't email again")
+    assert "drive.google" not in body and body.rstrip().endswith("Just reply no and we won't email again")
     # a second run the same day sends nothing more
     assert run_day(con, settings, fake_clock, datetime(2026, 11, 9, 10, 30, tzinfo=clock.TZ)) == 0
     # weekends: nothing when SEND_WEEKENDS=no
@@ -159,13 +159,13 @@ def test_follow_ups_go_first_and_thread(project, con, settings, smtp, dns_pass, 
     first = con.execute("SELECT message_id FROM messages WHERE step=0 AND to_email=?", (fu["To"],)).fetchone()[0]
     assert fu["In-Reply-To"] == first and first in fu["References"]
     text = fu.get_content()
-    assert "just bringing this back up" in text and "wrote:\n\n> Hi there" in text
+    assert "bringing this back up" in text and "wrote:\n\n> Hi there" in text
     lead = db.lead_by_email(con, fu["To"])
     assert lead["next_step"] == 2 and lead["next_due"] == "2026-11-16"   # day 7 is Monday the 16th
     smtp.outbox.clear()
     run_day(con, settings, fake_clock, datetime(2026, 11, 16, 9, 0, tzinfo=clock.TZ))  # day 7: follow up 2
     texts = [m.get_content() for m in smtp.outbox if m["To"].startswith("owner")]
-    assert len(texts) == 5 and all("had another thought" in t for t in texts)
+    assert len(texts) == 5 and all("one more thought" in t for t in texts)
     lead = db.lead_by_email(con, "owner0@shop0.ae")
     assert lead["status"] == "active" and lead["next_step"] == 3 and lead["next_due"] == "2026-11-23"   # day 14
     # the rest of the sequence: day 14, 30, 60 and 90, every one in the same thread, then it stops

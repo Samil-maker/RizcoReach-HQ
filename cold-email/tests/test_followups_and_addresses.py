@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from outreach import actions, clock, dashboard, db, emailcheck, importer, replies, safety, schedule, suppression, templates
+from outreach import actions, clock, config, dashboard, db, emailcheck, importer, replies, safety, schedule, suppression, templates
 from test_flow import REPLY, add_leads, approve, run_day, write_csv
 
 
@@ -106,8 +106,8 @@ def test_every_follow_up_is_different_and_passes_the_checks():
     for step, (body, full) in enumerate(bodies, 1):
         assert templates.lint("Re: Glossy PPF website", body, full, step)[0] == []
         assert body.startswith("Hi Sara ") and full.endswith(templates.OPT_OUT)
-        assert templates.word_count(body) < 60
-        assert "http" not in body                                  # no links: the work goes inside the reply
+        assert templates.word_count(body.replace(config.DEFAULT_MEETING_LINK, " ").replace(config.DEFAULT_FORM_LINK, " ")) < 60   # your own links are not words
+        assert "drive.google" not in body                          # the portfolio goes inside the reply, not as a link
 
 
 def test_leads_that_finished_the_old_short_sequence_carry_on(project, fake_clock):

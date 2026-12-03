@@ -48,7 +48,10 @@ on your Desktop (or type `rizco dashboard` in Terminal). It runs on your Mac onl
   ads export to Meta ads and everything else to Website). Meta ads emails stay off until you read them and press
   **Approve Meta ads emails** under Campaigns, and they only go out from an inbox set to send Meta ads.
 - **Elheen, the booking system: a third campaign.** It has its own emails (asking how they handle bookings today,
-  signed Elheen, never mentioning RizcoReach or websites), its own six follow ups and its own reply drafts. It only
+  signed Elheen, never mentioning RizcoReach or websites), its own six follow ups and its own reply drafts. Built on
+  the same Hormozi principles: a first line about their business, the pain (bookings that slip through WhatsApp,
+  calls and Instagram are customers who book somewhere else), the outcome (every booking in one place, none missed),
+  then where to see it: `ELHEEN_LINK` (elheen.com), not a booking link. No guarantee is promised. It only
   goes out from an inbox set to send Elheen emails: **Add an inbox** with elheen.com@gmail.com and choose
   **Elheen emails**. Drop a lead file and pick **Elheen** (a file named with "elheen" or "booking" picks it by itself).
   Elheen emails stay off until you read them and press **Approve Elheen emails** under Campaigns. Once an inbox sends Elheen,
@@ -179,14 +182,17 @@ There is an empty template in `leads/sample/lead-template.csv`.
   up hardest in their first 14 days, and every inbox keeps a little warm up going (about 4 a day) once there are two.
 - **Each inbox looks after itself.** 3 bounces in a day, a reply that mentions spam, or its mail server refusing the
   login or our emails pauses only that inbox (the dashboard shows why, with a Resume button). The others carry on.
-- **Meta ads emails end with two next steps:** book a call (`MEETING_LINK`, your Calendly) first, or fill in
-  the form (`FORM_LINK`) and the team reaches out. These two are the only links allowed in a cold email.
+- **Website and Meta ads emails end with two next steps:** book a call (`MEETING_LINK`, your Calendly) first, or
+  fill in the form (`FORM_LINK`) and the team reaches out. Elheen emails point to `ELHEEN_LINK` (elheen.com)
+  instead. These three are the only links allowed in a cold email, and they don't count towards the 80 words.
 - **Two campaigns.** Website: segments A new business, B no website, C outdated website, at the website price
-  (749 AED unless you change it), nothing upfront, paid once they're happy with it. Every email also says "We also
-  offer SEO and management. That includes Google Maps updates, edits, fixes and any changes you need" without a
-  price: the 480 AED a month only appears in your reply drafts when someone asks. Version A shows the website price,
-  version B describes the same offer without numbers. Emails are written as "we" (RizcoReach), with the question
-  at the end from you ("Want me to send you a few examples?"). Meta ads: N (Lead Hunter
+  (749 AED unless you change it), nothing upfront, paid once they're happy with it. Built on Alex Hormozi's cold
+  outreach principles: a first line about their business (just opened, no website, or what's wrong with theirs), the
+  pain (people who can't find you online call someone else), the outcome (a website that turns searches into
+  bookings), the risk taken away (nothing upfront, you only pay once you're happy), SEO and Google Maps as the extra,
+  then one easy step: book a call, or the form, and "Which works better?". The 480 AED a month only appears in your
+  reply drafts when someone asks. Version A shows the website price, version B describes the same offer without
+  numbers. Emails are written as "we" (RizcoReach). Meta ads: N (Lead Hunter
   found no Meta ads, and the email says so), G (not checked, so the email makes no claim), and businesses already
   running ads are skipped. Each inbox sends Website, Meta ads or both.
 - **Meta ads emails sell the appointment setters:** most agencies pass on every form fill, your appointment setters
@@ -202,16 +208,16 @@ There is an empty template in `leads/sample/lead-template.csv`.
   minute or two from any inbox within 45 seconds. Set `SEND_WEEKENDS=no` in `.env` for Monday to Friday only. Follow ups first, then new leads (new businesses first, since
   "just opened" goes stale).
 - **Sequence:** the first email, then six follow ups on day 3, 7, 14, 30, 60 and 90, every one in the same thread
-  and each from a different angle: the examples, a free homepage preview, why a website matters, a quick yes or
-  not yet, the offer again, and a friendly last email that leaves the door open. Any real reply, bounce or opt out
+  and each from a different angle: no risk (nothing upfront), proof (a few websites we've built, just reply yes),
+  the pain, a quick yes or not yet, the whole offer again, and a friendly last email that leaves the door open.
+  Nothing is ever offered for free. Any real reply, bounce or opt out
   stops that lead. Out of office replies push the next email to the day after they're back. Follow ups go out
   before new leads, so as more people are in the sequence fewer new businesses fit in a day: the dashboard says
   when follow ups fill most of a day, which is the moment to add an inbox.
 - **Not now:** someone who replies "not now" or "not yet" comes back on your Reply to these list 60 days later,
   with a check in drafted for you. You send it yourself.
-- **Copy:** plain text, no images, no tracking, no links in any cold email (people don't click links from someone
-  they don't know: follow up 1 offers to send your work, and the reply has your pictures inside), first emails
-  under 80 words, no dashes or semicolons, ends with the opt out line. All wording lives in `outreach/templates.py`.
+- **Copy:** plain text, no images, no tracking, no links in any cold email except your booking page and form
+  (Elheen: elheen.com); your work goes inside the reply when someone says yes, first emails under 80 words, no dashes or semicolons, ends with the opt out line. All wording lives in `outreach/templates.py`.
 - **A/B test:** half of each segment gets version A (with the price line), half version B (without). After 100 sends
   each, the report names the winner and suggests the next test.
 - **Automatic pause** (until you press **Resume sending** on the dashboard, or `rizco resume`): 3 bounces in one
