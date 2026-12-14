@@ -56,12 +56,22 @@ CASES = list(itertools.product("ABC", "AB", ["", "Ahmed"], ["", "Jumeirah Lake T
                                ["Glossy PPF", "Al Noor Beauty Salon And Spa"]))
 
 
+def prose(body):
+    """The words of an email without your own booking and form links (they don't count towards the 80)."""
+    for u in templates.allowed_links(S):
+        body = body.replace(u, " ")
+    return body
+
+
 @pytest.mark.parametrize("seg,variant,first,area,business", CASES)
 def test_every_first_email_passes_the_house_style(seg, variant, first, area, business):
     subject, body, full = templates.first_email(lead(seg, first, area, business), variant, S)
     problems, _ = templates.lint(subject, body, full, 0)
     assert problems == []
-    assert templates.word_count(body) < 80
+    assert templates.word_count(prose(body)) < 80
+    # Hormozi: a first line about them, the pain, the offer with the risk taken away, then book a call or the form.
+    assert "Nothing upfront" in body or "nothing upfront" in body
+    assert body.index(S.meeting_link) < body.index(S.form_link) and body.endswith("Which works better?")
     assert 2 <= len(subject.split()) <= 4
     assert full.endswith(templates.OPT_OUT)
     assert "Samil\nRizcoReach\nWhatsApp +971 50 123 4567" in full
@@ -83,16 +93,16 @@ def test_found_on_and_city():
     _, body, _ = templates.first_email(lead("B", source="Instagram"), "A", S)
     assert "Just the Instagram page" in body
     _, body, _ = templates.first_email(lead("B", source="google maps", area="Abu Dhabi"), "A", S)
-    assert "Just the Google Maps page" in body and "UAE businesses" in body
+    assert "Just the Google Maps page" in body
 
 
 def test_follow_ups():
     b1, f1 = templates.follow_up(lead("B"), 1, S)
-    assert b1.startswith("Hi there just bringing this back up")
+    assert b1.startswith("Hi there bringing this back up") and "Nothing upfront" in b1    # the risk taken away
     b2, f2 = templates.follow_up(lead("B", first="Sara"), 2, S)
-    assert b2.startswith("Hi Sara had another thought. If it helps we can")
-    b2, _ = templates.follow_up(lead("B"), 2, S)
-    assert b2.startswith("Hi there had another thought. If it helps")
+    assert b2.startswith("Hi Sara one more thought. Happy to send over a few websites")     # proof
+    for step in range(1, 7):
+        assert "free" not in templates.follow_up(lead("B"), step, S)[0].lower(), "nothing free any more"
     for b, f in ((b1, f1), (b2, f2)):
         assert templates.lint("Re: Glossy PPF website", b, f, 1)[0] == []
         assert not FIRST_PERSON.search(f)
@@ -130,60 +140,88 @@ def test_found_on_never_names_a_page_we_did_not_see():
     assert names.found_on("", "") == "Google Maps"
 
 
-def test_no_cold_email_carries_a_link():
-    """People don't click links from strangers: the work goes inside the reply when they ask (portfolio.py)."""
+def test_the_only_links_in_a_cold_email_are_yours():
+    """Your booking page and form only: the portfolio goes inside the reply when they ask (portfolio.py)."""
     from outreach import schedule
+    import re
+
+    def others(text):
+        for u in templates.allowed_links(S):
+            text = text.replace(u, " ")
+        return re.findall(r"https?://\S+", text)
 
     for seg in "ABC":
         subject, b, f = templates.first_email(lead(seg), "A", S)
-        assert "http" not in f and templates.lint(subject, b, f, 0)[0] == []
+        assert others(f) == [] and templates.lint(subject, b, f, 0)[0] == []
     for step in sorted(schedule.FOLLOW_UP_DAYS):
         body, full = templates.follow_up(lead("B"), step, S)
-        assert "http" not in full and "drive.google" not in full
-    body, _ = templates.follow_up(lead("B"), 1, S)
-    assert body == ("Hi there just bringing this back up in case it got buried. Happy to send over a few websites we've "
-                    "built so you can see the style. Just reply yes")
+        assert others(full) == [] and "drive.google" not in full
 
 
 def test_prices_come_from_settings():
     s = config.Settings(whatsapp="0501234567", website_price=1950, care_price=600)
     _, body, _ = templates.first_email(lead("B"), "A", s)
-    assert "for 1,950 AED" in body and "600" not in body
+    assert "1,950 AED and nothing upfront" in body and "600" not in body
     d = templates.draft_reply("question", lead("B"), "how much, and do you do SEO after?", s)
     assert "1,950 AED" in d and "600 AED a month" in d
     env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "WEBSITE_PRICE": "2,000", "CARE_PLAN_PRICE": "450"})
     assert env_s.website_price == 2000 and env_s.care_price == 450
 
 
-def test_meta_ads_offer_by_niche():
+def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_call():
     s = config.Settings(whatsapp="0501234567")
-    def ads(niche, business="Glow"):
-        return {"segment": "N", "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
+
+    def ads(niche, business="Glow", seg="N"):
+        return {"segment": seg, "campaign": "ads", "business": business, "niche": niche, "first_name": "", "area": "",
                 "observation": "", "source": "", "instagram": "", "address": ""}
-    clinic = templates.first_email(ads("Dental clinics"), "A", s)[1]
-    assert "Nothing upfront. You only pay once you've had your first genuine lead" in clinic
-    assert "job seekers or suppliers" in clinic and "WhatsApp first" in clinic   # selling the screening system
-    for home in (ads("Interior designers"), ads("", "Luxe Interiors"), ads("Renovation companies"), ads("Landscaping")):
-        body = templates.first_email(home, "A", s)[1]
-        assert "One flat monthly rate" in body and "Nothing upfront" not in body
-    assert "Nothing upfront" not in templates.first_email(ads("Dental clinics"), "B", s)[1]  # B has no offer line
-    assert "first genuine lead" in templates.draft_reply("interested", ads("Gyms"), "yes", s)
-    assert "[Your monthly rate" in templates.draft_reply("interested", ads("Interior designers"), "yes", s)
+    for niche in ("Dental clinics", "Interior designers", "Gyms"):
+        for seg in "NGR":
+            subject, body, full = templates.first_email(ads(niche, seg=seg), "A", s)
+            assert body.splitlines()[2].startswith("We came across Glow"), "the first line is about them"
+            assert ("noticed you're not running any Facebook or Instagram ads" in body) == (seg == "N")   # only when checked
+            assert "a lot of them aren't serious. Just job seekers or suppliers wasting your time" in body   # the pain
+            assert "Our appointment setters personally call or WhatsApp each of your leads" in body
+            assert "so you only speak to real customers" in body
+            assert body.rstrip().endswith("Want me to send you a quick explanation of how it all works?")
+            assert "http" not in body                                                          # the links are in the PS
+            ps = full[full.index("\nPS "):]
+            assert ps.startswith("\nPS If you'd like to talk sooner you can book a call at a time that suits you directly here")
+            assert "AED" not in full and "refund" not in full                                 # no price in the cold email
+            # Book a call first, the form second, and the team reaches out within 24 hours.
+            assert ps.index("https://calendly.com/rizcoreachhq/30min") < ps.index("https://www.rizcoreach.ae/contact")
+            assert "Or fill out the form at https://www.rizcoreach.ae/contact and one of our team members will reach out to you within 24 hours" in ps and full.rstrip().endswith(templates.OPT_OUT)
+            assert full.index("Samil") < full.index("\nPS ")                                 # under the signature
+            assert "free" not in full.lower() and "Nothing upfront" not in full
+            assert templates.lint(subject, body, full, 0, templates.allowed_links(s), templates.word_limit(ads(niche)))[0] == []
+            assert templates.word_count(body) < 100
+    # Any other link in a first email is still refused.
+    assert any("link" in p for p in templates.lint("Glow enquiries", "Hi there See https://other.example/x", "Hi there See https://other.example/x\n\n" + templates.OPT_OUT, 0)[0])
+    _, b, f = templates.first_email(ads("Dental clinics"), "B", s)
+    assert "AED" not in f and "PS If you'd like to talk sooner" in f   # B has no price
+    d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
+    assert "There's no setup fee, just 850 AED a month and if you don't get a qualified lead in the first 14 days we refund our fee in full." in d
+    assert d.index("calendly.com") < d.index("rizcoreach.ae/contact") < d.index("WhatsApp us")
+    q = templates.draft_reply("question", ads("Gyms"), "how much is it?", s)
+    assert "There's no setup fee, just 850 AED a month" in q
+    # Your own numbers: a setup fee, a different price, no guarantee.
+    env_s = config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "1,200", "ADS_MONTHLY_PRICE": "900", "ADS_GUARANTEE_DAYS": "0"})
+    assert (env_s.ads_setup_price, env_s.ads_monthly_price, env_s.ads_guarantee_days) == (1200, 900, 0)
+    assert "It's 1,200 AED to set up and then 900 AED a month." in templates.draft_reply("question", ads("Gyms"), "how much?", env_s)
+    assert config.load_settings({"WHATSAPP_NUMBER": "1", "ADS_SETUP_PRICE": "0"}).ads_setup_price == 0
 
 
 def test_the_plan_line_shortens_before_dropping_the_area():
     _, body, _ = templates.first_email(lead("A", first="Sara", area="Al Quoz"), "A", S)
-    assert "just opened in Al Quoz" in body and "SEO" in body and templates.word_count(body) < 80
+    assert "just opened in Al Quoz" in body and "SEO" in body and templates.word_count(prose(body)) < 80
     _, body, _ = templates.first_email(lead("B"), "A", S)
-    assert "Google Maps updates, edits, fixes and any changes you need" in body  # room for the full line
+    assert "We also" in body and "SEO" in body and templates.word_count(prose(body)) < 80   # the longest line that fits
 
 
 def test_the_new_wording_reads_like_a_business():
     _, body, full = templates.first_email(lead("B", area="Al Quoz"), "A", S)
-    assert "We came across Glossy PPF and couldn't find a website" in body
-    assert "We also offer SEO and management. That includes Google Maps updates, edits, fixes and any changes you need" in body
-    assert body.endswith("Want me to show you what your website could look like?")
-    assert templates.first_email(lead("A"), "A", S)[1].endswith("Want me to send you a few examples?")
+    assert "Couldn't find a website for Glossy PPF" in body and "No website and many call someone else" in body
+    assert "We also" in body and "SEO" in body
+    assert body.endswith("Which works better?") and templates.first_email(lead("A"), "A", S)[1].endswith("Which works better?")
     assert full.endswith("Not relevant? Just reply no and we won't email again")
     for seg in "NG":  # Meta ads emails too
         ads = dict(lead(seg), campaign="ads", niche="")
@@ -198,3 +236,22 @@ def test_leads_saved_with_the_old_wording_are_brought_up_to_date():
                      ("I think a fresh modern version could bring you a lot more enquiries", "We think a fresh")):
         _, body, _ = templates.first_email(lead("C", obs=old), "A", S)
         assert new in body and not FIRST_PERSON.search(body)
+
+
+def test_a_very_long_business_name_still_fits_in_80_words():
+    """The area goes first, then the name is shortened the way the subject line does it, so the lead isn't blocked."""
+    s = config.Settings()
+    long_name = "Al Noor Premium Interior Design and Fit Out Services"
+    for seg, campaign in (("G", "ads"), ("N", "ads"), ("R", "ads"), ("B", "website"), ("K", "booking")):
+        lead = {"segment": seg, "campaign": campaign, "business": long_name, "first_name": "", "area": "International City",
+                "observation": "", "source": "google maps", "instagram": "", "address": ""}
+        subject, body, full = templates.first_email(lead, "A", s)
+        prose = body
+        for u in templates.allowed_links(s):
+            prose = prose.replace(u, " ")
+        limit = templates.word_limit(lead)
+        assert templates.word_count(prose) < limit and templates.lint(subject, body, full, 0, templates.allowed_links(s), limit)[0] == []
+    lead = {"segment": "G", "campaign": "ads", "business": "Glow", "first_name": "", "area": "Al Quoz",
+            "observation": "", "source": "", "instagram": "", "address": ""}
+    assert "We came across Glow in Al Quoz and had a quick question about Facebook and Instagram ads" in templates.first_email(lead, "A", s)[1]
+    assert templates.word_limit(lead) == 100 and templates.word_limit(dict(lead, segment="B", campaign="website")) == 80

@@ -14,7 +14,7 @@ const { lang, hideCta = false } = Astro.props;
 const ui = useUI(lang);
 const h = (p: string) => href(lang, p);
 const year = new Date().getFullYear();
-const address = lang === 'ar' ? 'برج لطيفة، شارع الشيخ زايد، دبي، الإمارات العربية المتحدة' : 'Latifa Tower, Sheikh Zayed Road, Dubai, United Arab Emirates';
+const address = lang === 'ar' ? 'دبي، الإمارات العربية المتحدة' : 'Dubai, United Arab Emirates';
 ---
 
 <footer class="footer">

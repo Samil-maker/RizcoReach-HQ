@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import pytest
 
-from outreach import actions, clock, dashboard, db, emailcheck, importer, replies, safety, schedule, suppression, templates
+from outreach import actions, clock, config, dashboard, db, emailcheck, importer, replies, safety, schedule, suppression, templates
 from test_flow import REPLY, add_leads, approve, run_day, write_csv
 
 
@@ -106,8 +106,8 @@ def test_every_follow_up_is_different_and_passes_the_checks():
     for step, (body, full) in enumerate(bodies, 1):
         assert templates.lint("Re: Glossy PPF website", body, full, step)[0] == []
         assert body.startswith("Hi Sara ") and full.endswith(templates.OPT_OUT)
-        assert templates.word_count(body) < 60
-        assert "http" not in body                                  # no links: the work goes inside the reply
+        assert templates.word_count(body.replace(config.DEFAULT_MEETING_LINK, " ").replace(config.DEFAULT_FORM_LINK, " ")) < 60   # your own links are not words
+        assert "drive.google" not in body                          # the portfolio goes inside the reply, not as a link
 
 
 def test_leads_that_finished_the_old_short_sequence_carry_on(project, fake_clock):
@@ -155,7 +155,40 @@ def test_a_bounce_counts_against_the_whole_day(project, con, settings, fake_cloc
                     (i, "x%d@shop.ae" % i, "bounced" if i == 0 else "sent"))
     safety.note_planned(con, "2026-11-09", 50)
     safety.after_bounce(con, "2026-11-09", log=lambda *a: None)
-    assert not safety.paused(con)                                   # 1 of the day's 50 is 2%: carries on
+    assert not safety.paused(con)                                   # one bounce: carries on
     con.execute("UPDATE messages SET status='bounced' WHERE to_email='x1@shop.ae'")
     safety.after_bounce(con, "2026-11-09", log=lambda *a: None)
-    assert "2 of the 50 emails" in safety.paused(con)["reason"]      # 2 of 50 is 4%: pauses
+    assert not safety.paused(con)                                   # two: carries on
+    con.execute("UPDATE messages SET status='bounced' WHERE to_email='x2@shop.ae'")
+    safety.after_bounce(con, "2026-11-09", log=lambda *a: None)
+    assert "3 emails bounced" in safety.paused(con)["reason"]       # three in a day: pauses
+    safety.resume(con)
+    safety.after_bounce(con, "2026-11-09", log=lambda *a: None)
+    assert not safety.paused(con)                                   # after Resume it carries on
+    con.execute("UPDATE messages SET status='bounced' WHERE to_email IN ('x3@shop.ae', 'x4@shop.ae')")
+    safety.after_bounce(con, "2026-11-09", log=lambda *a: None)
+    assert not safety.paused(con)                                   # two more since you resumed
+
+
+def test_three_bounces_pause_only_the_inbox_that_sent_them(project, con, fake_clock):
+    from conftest import ENV
+    from outreach import config
+
+    settings = config.load_settings(dict(ENV, INBOX2_EMAIL="rizco.two@gmail.com", INBOX2_APP_PASSWORD="abcdefghijklmnop"))
+    fake_clock.set(datetime(2026, 11, 9, 10, 0, tzinfo=clock.TZ))
+    one, two = settings.inboxes[:2]
+    for i in range(6):
+        con.execute("INSERT INTO messages(lead_id, inbox, kind, step, to_email, status, sent_date, sent_at) "
+                    "VALUES(?, ?, 'campaign', 0, ?, ?, '2026-11-09', '2026-11-09T09:30:00+04:00')",
+                    (i, "inbox1" if i < 4 else "inbox2", "x%d@shop.ae" % i, "bounced" if i in (0, 1, 4) else "sent"))
+    safety.after_bounce(con, "2026-11-09", lambda *a: None, one)
+    safety.after_bounce(con, "2026-11-09", lambda *a: None, two)
+    assert not safety.inbox_paused(con, "inbox1") and not safety.inbox_paused(con, "inbox2")
+    con.execute("UPDATE messages SET status='bounced' WHERE to_email='x2@shop.ae'")
+    safety.after_bounce(con, "2026-11-09", lambda *a: None, one)
+    assert "3 of its emails bounced" in safety.inbox_paused(con, "inbox1")["reason"]
+    assert not safety.inbox_paused(con, "inbox2") and not safety.paused(con), "the other inbox and sending carry on"
+    assert [i.key for i in safety.sendable(con, settings.inboxes)] == ["inbox2"]
+    safety.resume_inbox(con, "inbox1")
+    safety.after_bounce(con, "2026-11-09", lambda *a: None, one)
+    assert not safety.inbox_paused(con, "inbox1"), "after Resume it counts again from there"

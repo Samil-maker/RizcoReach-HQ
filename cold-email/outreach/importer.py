@@ -43,6 +43,7 @@ FIELDS: Dict[str, List[str]] = {
     "segment": ["segment"],
     "status": ["status", "lead status", "stage"],
     "meta_ads": ["meta ads", "meta ads status", "running meta ads", "facebook ads"],
+    "ads_check": ["ads check", "ad library", "ads_check"],
     "tags": ["tags", "labels"],
     "campaign": ["campaign"],
 }
@@ -179,7 +180,7 @@ def clean_row(row: Dict[str, str], mapping: Dict[str, str]) -> Tuple[Optional[Di
         "source": get("source"),
         "notes": get("notes"),
         "segment": get("segment"),
-        "meta_ads": get("meta_ads"),
+        "meta_ads": get("meta_ads") or get("ads_check"),
         "tags": get("tags"),
         "campaign": get("campaign"),
         "raw_json": json.dumps(row, ensure_ascii=False),
@@ -187,18 +188,36 @@ def clean_row(row: Dict[str, str], mapping: Dict[str, str]) -> Tuple[Optional[Di
     return lead, ""
 
 
-def _existing_keys(con) -> Tuple[set, set]:
-    emails, keys = set(), set()
-    for r in con.execute("SELECT email, website FROM leads"):
+def _existing_keys(con) -> Dict[str, Tuple[set, set]]:
+    """Per campaign: the addresses and company domains already imported. A business can be in each campaign once."""
+    out: Dict[str, Tuple[set, set]] = {c: (set(), set()) for c in config.CAMPAIGNS}
+    for r in con.execute("SELECT email, website, COALESCE(campaign, 'website') AS campaign FROM leads"):
+        emails, keys = out.setdefault(r["campaign"], (set(), set()))
         emails.add(r["email"])
         keys.update(business_key(r["email"], r["website"] or ""))
-    return emails, keys
+    return out
+
+
+def elheen_too(env: Optional[Dict[str, str]] = None) -> bool:
+    """ELHEEN_TOO in .env (yes unless you say no): once an inbox sends Elheen, every website lead you import also gets
+    the Elheen emails from that inbox, so each business hears from RizcoReach about a website and from Elheen about bookings."""
+    if env is None:
+        from .setup_wizard import read_env
+
+        env = read_env()
+    if (env.get("ELHEEN_TOO") or "yes").strip().lower() in ("no", "0", "false", "off"):
+        return False
+    # Only once an inbox sends the Elheen emails: until then the copies would only wait in the queue.
+    return any("booking" in i.campaigns for i in config.load_settings(env).inboxes)
 
 
 def file_campaign(path: Path, mapping: Dict[str, str], chosen: str = "auto") -> str:
-    """website or ads. "auto": Lead Hunter's Meta ads export (a meta_ads column or a meta-ads file name) is ads."""
+    """website, ads or booking. "auto": Lead Hunter's Meta ads export (a meta_ads column or a meta-ads file name) is
+    ads, a file named with elheen, ilheen or booking is booking (Elheen), everything else is website."""
     if chosen in config.CAMPAIGNS:
         return chosen
+    if re.search(r"elheen|ilheen|booking", path.name, re.I):
+        return "booking"
     if "meta_ads" in mapping or re.search(r"meta.?ads", path.name, re.I):
         return "ads"
     return "website"
@@ -210,11 +229,13 @@ def row_campaign(value: str, default: str) -> str:
         return "ads"
     if v in ("website", "web", "site"):
         return "website"
+    if v in ("booking", "bookings", "elheen", "ilheen"):
+        return "booking"
     return default
 
 
 def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, check_sites: bool = True,
-                log=print, move: bool = True, campaign: str = "auto") -> Dict:
+                log=print, move: bool = True, campaign: str = "auto", pair_booking: Optional[bool] = None) -> Dict:
     headers, rows = read_rows(path)
     if not rows:
         raise ValueError("%s has no rows (or no header row)." % path.name)
@@ -234,7 +255,8 @@ def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, che
     stats = Counter()
     rejected: List[Tuple[Dict, str]] = []
     suppressed = suppression.load()
-    seen_emails, seen_keys = _existing_keys(con)
+    seen = _existing_keys(con)
+    pair = elheen_too() if pair_booking is None else pair_booking
     leads: List[Dict] = []
     fixes: List[str] = []
     for row in rows:
@@ -251,17 +273,28 @@ def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, che
             stats["suppressed"] += 1
             rejected.append((row, "on the suppression list"))
             continue
+        lead["campaign"] = row_campaign(lead["campaign"], default_campaign)
         keys = business_key(lead["email"], lead["website"])
-        if lead["email"] in seen_emails or any(k in seen_keys for k in keys):
+        seen_emails, seen_keys = seen.setdefault(lead["campaign"], (set(), set()))
+        dup = lead["email"] in seen_emails or any(k in seen_keys for k in keys)
+        # A website lead also goes in the Elheen campaign (once), unless it's already there.
+        twin = pair and lead["campaign"] == "website"
+        booking_emails, booking_keys = seen.setdefault("booking", (set(), set()))
+        twin_dup = lead["email"] in booking_emails or any(k in booking_keys for k in keys)
+        if dup and (not twin or twin_dup):
             stats["duplicate"] += 1
             rejected.append((row, "duplicate (same email or same company domain already imported)"))
             continue
-        seen_emails.add(lead["email"])
-        seen_keys.update(keys)
         if lead["email_fixed"]:
             fixes.append(lead["email_fixed"])
-        lead["campaign"] = row_campaign(lead["campaign"], default_campaign)
-        leads.append(lead)
+        if not dup:
+            seen_emails.add(lead["email"])
+            seen_keys.update(keys)
+            leads.append(lead)
+        if twin and not twin_dup:
+            booking_emails.add(lead["email"])
+            booking_keys.update(keys)
+            leads.append(dict(lead, campaign="booking", segment="", twin=True))
 
     # MX records, many domains at once
     domains = sorted({l["email"].split("@")[1] for l in leads})
@@ -283,7 +316,7 @@ def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, che
         kept.append(lead)
 
     # Website checks for leads that might be segment C
-    to_check = [l for l in kept if l["campaign"] == "website" and l["website"]
+    to_check = [l for l in kept if l["campaign"] == "website" and l["website"] and not l.get("twin")
                 and (l["segment"] or "").upper() not in ("A", "B", "SKIP") and not segment.is_new_business(l["source"], l["notes"])]
     sites: Dict[str, Dict] = {}
     if to_check and check_sites:
@@ -294,13 +327,16 @@ def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, che
 
     now = clock.iso()
     for lead in kept:
-        site = sites.get(lead["email"])
+        site = sites.get(lead["email"]) if lead["campaign"] == "website" else None
         if lead["campaign"] == "ads":
             decision = segment.decide_ads(lead)
+        elif lead["campaign"] == "booking":
+            decision = segment.decide_booking(lead)
         else:
             decision = segment.decide(lead, site if site else ({"state": "unchecked"} if lead["website"] else None))
         lead.update(decision)
         stats["seg_" + lead["segment"]] += 1
+        stats["elheen_too"] += bool(lead.get("twin"))
         if lead["segment"] == "SKIP":
             stats["skip:" + lead["segment_reason"].split(":")[0]] += 1
         con.execute(
@@ -315,7 +351,7 @@ def import_file(con, path: Path, overrides: Optional[Dict[str, str]] = None, che
              lead["mx_status"], "skipped" if lead["segment"] == "SKIP" else "queued", 0,
              clock.today().isoformat(), path.name, now, lead["raw_json"], lead["campaign"]),
         )
-    stats["imported"] = len(kept)
+    stats["imported"] = len([l for l in kept if not l.get("twin")]) or len(kept)
     db.log_event(con, "import", "%s: %d imported" % (path.name, len(kept)))
 
     if move:
@@ -341,10 +377,13 @@ def summary_lines(result: Dict) -> List[str]:
         "  Imported: %d   Skipped: %d duplicates, %d on the suppression list, %d invalid%s"
         % (s["imported"], s["duplicate"], s["suppressed"], s["invalid"],
            ", %d already handled in Lead Hunter" % s["handled"] if s["handled"] else ""),
+        ("  Elheen: %d to email | skipped %d" % (s["seg_K"], s["seg_SKIP"])) if result.get("campaign") == "booking" else
         ("  Segments: A new business %d | B no website %d | C outdated website %d | Skip %d"
          % (s["seg_A"], s["seg_B"], s["seg_C"], s["seg_SKIP"])) if result.get("campaign") != "ads" else
-        ("  Meta ads: no ads running %d | not checked %d | already running ads, skipped %d" % (s["seg_N"], s["seg_G"], s["seg_SKIP"])),
+        ("  Meta ads: running ads %d | no ads running %d | not checked %d | skipped %d" % (s["seg_R"], s["seg_N"], s["seg_G"], s["seg_SKIP"])),
     ]
+    if s.get("elheen_too"):
+        lines.append("  Elheen too: %d of them also get the Elheen emails, from the Elheen inbox (never on the same day)" % s["elheen_too"])
     skips = [(k[5:], v) for k, v in s.items() if k.startswith("skip:")]
     if skips:
         lines.append("  Skipped because: " + ", ".join("%s (%d)" % kv for kv in sorted(skips, key=lambda kv: -kv[1])))
@@ -362,7 +401,7 @@ def summary_lines(result: Dict) -> List[str]:
 
 @contextmanager
 def import_lock():
-    """One import at a time: the hourly job, the 9:00 send and you by hand take turns (waiting, not failing)."""
+    """One import at a time: the hourly job, the 8:00 send and you by hand take turns (waiting, not failing)."""
     path = config.path("data", "import.lock")
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w") as f:

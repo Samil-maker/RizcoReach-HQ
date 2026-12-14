@@ -46,6 +46,9 @@ def suppression_csv() -> Path:
     return path("suppression.csv")
 
 
+DEFAULT_MEETING_LINK = "https://calendly.com/rizcoreachhq/30min"   # Meta ads emails: book a call (first choice)
+DEFAULT_FORM_LINK = "https://www.rizcoreach.ae/contact"            # Meta ads emails: or fill in the form (second)
+DEFAULT_ELHEEN_LINK = "elheen.com"                                 # Elheen emails: where to see it
 DEFAULT_EXAMPLES_LINK = "https://drive.google.com/drive/folders/1n7bsLjcPoeZJls_nX_HKGQHmSDcseagz"
 
 # Personal mailbox domains. Cold email from these is a high spam risk, so they get a hard cap.
@@ -55,10 +58,28 @@ FREE_DOMAINS = {
     "proton.me", "protonmail.com", "gmx.com", "mail.com",
 }
 FREE_INBOX_CAP = 20          # kept for reference in messages; the limit you set wins
-DEFAULT_DAILY_LIMIT = 50     # emails a day per inbox, follow ups included (DAILY_LIMIT in .env, or the dashboard)
-MAX_DAILY_LIMIT = 100
-CAMPAIGNS = {"website": "Website", "ads": "Meta ads"}
+# Emails a day per inbox, follow ups included (DAILY_LIMIT in .env, or the dashboard). 500 is Gmail's own limit for
+# a personal account: above it Gmail stops the account sending for a day. Up to that, what is queued is the limit.
+DEFAULT_DAILY_LIMIT = 500
+MAX_DAILY_LIMIT = 500
+CAMPAIGNS = {"website": "Website", "ads": "Meta ads", "booking": "Elheen"}
+# "both" (from before Elheen) means the two RizcoReach campaigns. Any other mix is a list: "website,booking".
+BOTH = ("website", "ads")
+
+
+def campaigns_from(value: str) -> tuple:
+    """The campaigns an inbox sends, from its _CAMPAIGN setting."""
+    v = (value or "").strip().lower()
+    if v == "both":
+        return BOTH
+    if v in ("elheen", "ilheen", "bookings"):
+        v = "booking"
+    picked = tuple(c for c in CAMPAIGNS if c in [x.strip() for x in v.split(",")])
+    return picked or ("website",)
 DEFAULT_WEBSITE_PRICE = 749   # AED, the website build (WEBSITE_PRICE in .env, or the dashboard)
+DEFAULT_ADS_PRICE = 850       # AED, the Meta ads monthly fee (ADS_MONTHLY_PRICE)
+DEFAULT_ADS_SETUP = 0         # AED, the Meta ads setup fee (ADS_SETUP_PRICE): 0 = "No setup fee"
+DEFAULT_ADS_GUARANTEE_DAYS = 14   # no qualified lead in this many days and the fee is refunded (ADS_GUARANTEE_DAYS, 0 = none)
 DEFAULT_CARE_PRICE = 480      # AED a month, the SEO and management plan, only in reply drafts (CARE_PLAN_PRICE)
 
 PROVIDERS: Dict[str, dict] = {
@@ -110,6 +131,16 @@ class Inbox:
     save_to_sent: bool = False
     daily_limit: int = DEFAULT_DAILY_LIMIT
     campaigns: tuple = ("website",)   # which campaigns this inbox sends for
+    refresh_token: str = field(default="", repr=False)   # Connect with Google: signs in without an App Password
+    oauth_client: tuple = field(default=("", ""), repr=False)   # (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)
+
+    @property
+    def uses_google_login(self) -> bool:
+        return bool(self.refresh_token)
+
+    @property
+    def can_login(self) -> bool:
+        return bool(self.password or self.refresh_token)
 
     @property
     def domain(self) -> str:
@@ -138,20 +169,27 @@ class Inbox:
 
     @property
     def has_imap(self) -> bool:
-        return bool(self.imap_host and self.password)
+        return bool(self.imap_host and self.can_login)
 
 
 @dataclass
 class Settings:
     from_name: str = "Samil"
     company: str = "RizcoReach"
+    booking_brand: str = "Elheen"  # the booking system's name, as it reads in its emails
     whatsapp: str = ""
     examples_link: str = DEFAULT_EXAMPLES_LINK
+    meeting_link: str = DEFAULT_MEETING_LINK
+    form_link: str = DEFAULT_FORM_LINK
+    elheen_link: str = DEFAULT_ELHEEN_LINK
     test_email_to: str = ""
     save_drafts: bool = True
     daily_limit: int = DEFAULT_DAILY_LIMIT
     website_price: int = DEFAULT_WEBSITE_PRICE
     care_price: int = DEFAULT_CARE_PRICE
+    ads_setup_price: int = DEFAULT_ADS_SETUP
+    ads_monthly_price: int = DEFAULT_ADS_PRICE
+    ads_guarantee_days: int = DEFAULT_ADS_GUARANTEE_DAYS
     inboxes: List[Inbox] = field(default_factory=list)
     problems: List[str] = field(default_factory=list)   # must be fixed before sending
     warnings: List[str] = field(default_factory=list)   # worth knowing
@@ -163,6 +201,11 @@ class Settings:
 def _int(value: Optional[str]) -> Optional[int]:
     value = (value or "").strip()
     return int(value) if value.isdigit() else None
+
+
+def _or(value: Optional[int], default: int) -> int:
+    """A number from .env, where 0 is a real answer (no setup fee), else the default."""
+    return default if value is None else value
 
 
 def _yes(value: Optional[str], default: bool) -> bool:
@@ -203,6 +246,13 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
         daily_limit=min(_int(env.get("DAILY_LIMIT")) or DEFAULT_DAILY_LIMIT, MAX_DAILY_LIMIT),
         website_price=_int((env.get("WEBSITE_PRICE") or "").replace(",", "")) or DEFAULT_WEBSITE_PRICE,
         care_price=_int((env.get("CARE_PLAN_PRICE") or "").replace(",", "")) or DEFAULT_CARE_PRICE,
+        ads_setup_price=_or(_int((env.get("ADS_SETUP_PRICE") or "").replace(",", "")), DEFAULT_ADS_SETUP),
+        ads_guarantee_days=_or(_int(env.get("ADS_GUARANTEE_DAYS")), DEFAULT_ADS_GUARANTEE_DAYS),
+        ads_monthly_price=_int((env.get("ADS_MONTHLY_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
+        booking_brand=get("BOOKING_BRAND", "Elheen"),
+        meeting_link=get("MEETING_LINK", DEFAULT_MEETING_LINK),
+        form_link=get("FORM_LINK", DEFAULT_FORM_LINK),
+        elheen_link=get("ELHEEN_LINK", DEFAULT_ELHEEN_LINK),
     )
     if not path(".env").exists() and "INBOX1_EMAIL" not in env:
         s.problems.append("There is no .env file yet. Copy .env.example to .env and fill it in (README step 3).")
@@ -240,11 +290,15 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
             dkim_selector=get(p + "DKIM_SELECTOR"),
             save_to_sent=_yes(env.get(p + "SAVE_TO_SENT"), False),
         )
-        inbox.daily_limit = min(inbox.cap_override or s.daily_limit, s.daily_limit)
-        wanted = get(p + "CAMPAIGN").lower() or "website"
-        inbox.campaigns = tuple(CAMPAIGNS) if wanted == "both" else ((wanted,) if wanted in CAMPAIGNS else ("website",))
-        if not password:
-            s.problems.append("%sAPP_PASSWORD is empty for %s (README step 3 shows how to get one)." % (p, email))
+        # Its own limit (the Inboxes table on the dashboard), else the one for every inbox (Controls).
+        inbox.daily_limit = min(inbox.cap_override or s.daily_limit, MAX_DAILY_LIMIT)
+        inbox.campaigns = campaigns_from(get(p + "CAMPAIGN") or "website")
+        inbox.refresh_token = get(p + "REFRESH_TOKEN")
+        inbox.oauth_client = (get("GOOGLE_CLIENT_ID"), get("GOOGLE_CLIENT_SECRET"))
+        if inbox.refresh_token and not all(inbox.oauth_client):
+            s.problems.append("%s signs in with Google, but GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing from .env." % email)
+        if not inbox.can_login:
+            s.problems.append("%sAPP_PASSWORD is empty for %s (README step 3 shows how to get one, or use Connect with Google)." % (p, email))
         if not inbox.smtp_host or not inbox.imap_host:
             s.problems.append("%s needs %sSMTP_HOST and %sIMAP_HOST (provider is custom)." % (email, p, p))
         if provider == "gmail" and not inbox.is_free:

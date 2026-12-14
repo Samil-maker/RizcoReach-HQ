@@ -38,6 +38,72 @@ class _State:
     token = secrets.token_urlsafe(24)
     jobs: Dict[str, Dict] = {}
     lock = threading.Lock()
+    google: Dict[str, Dict] = {}   # Connect with Google sign ins in progress, by their state value
+
+
+GOOGLE_REDIRECT = "http://127.0.0.1:%d/" % PORT   # where Google sends you back (a "Desktop app" client allows any local port)
+
+
+def _google_ready() -> bool:
+    from . import google_oauth
+    from .setup_wizard import read_env
+
+    return google_oauth.configured(read_env())
+
+
+def google_start(campaign: str, brand_new: bool) -> Dict:
+    """The Google sign in link for a new inbox. Your browser opens it; Google sends you back to the dashboard."""
+    from . import google_oauth
+    from .setup_wizard import read_env
+
+    cid, secret = google_oauth.client(read_env())
+    if not (cid and secret):
+        return {"ok": False, "setup": True, "message": "Do the one time Google setup first (the steps above)."}
+    state = secrets.token_urlsafe(24)
+    verifier, challenge = google_oauth.pkce()
+    with _State.lock:
+        now = time.time()
+        for k in [k for k, v in _State.google.items() if now - v["at"] > 3600]:
+            del _State.google[k]
+        _State.google[state] = {"verifier": verifier, "campaign": campaign, "brand_new": brand_new, "at": now, "result": None}
+    return {"ok": True, "state": state, "url": google_oauth.auth_url(cid, GOOGLE_REDIRECT, state, challenge)}
+
+
+def google_finish(q: Dict[str, str]) -> Dict:
+    """Google sent you back with a code: swap it for the inbox's sign in, then add (or reconnect) the inbox."""
+    from . import google_oauth
+    from .setup_wizard import add_inbox_from_form, read_env
+
+    with _State.lock:
+        pending = _State.google.get(q.get("state", ""))
+    if not pending or time.time() - pending["at"] > 1800 or pending["result"]:
+        return {"ok": False, "message": "This sign in link has expired or was used already. Press Connect with Google again on the dashboard."}
+    if q.get("error"):
+        result = {"ok": False, "message": "Google didn't connect the inbox (%s). Press Connect with Google to try again." % q["error"]}
+    else:
+        cid, secret = google_oauth.client(read_env())
+        try:
+            email, refresh = google_oauth.exchange(cid, secret, q.get("code", ""), GOOGLE_REDIRECT, pending["verifier"])
+            ok, message = add_inbox_from_form(email, "", pending["brand_new"], campaign=pending["campaign"], refresh_token=refresh)
+            if ok and launchd.IS_MAC:
+                launchd.install()
+            result = {"ok": ok, "message": message, "email": email}
+        except google_oauth.OAuthError as e:
+            result = {"ok": False, "message": "Couldn't connect: %s." % e}
+    with _State.lock:
+        pending["result"] = result
+    return result
+
+
+def _google_page(result: Dict) -> bytes:
+    import html as h
+
+    color = "#1a7f37" if result.get("ok") else "#b42318"
+    return ("<!doctype html><html><head><meta charset='utf-8'><title>RizcoReach</title><meta name='viewport' content='width=device-width'>"
+            "<style>body{font:16px system-ui,sans-serif;max-width:560px;margin:12vh auto;padding:0 20px;color:#1d1d1f}"
+            "p{line-height:1.5}a{color:#0a66c2}</style></head><body><h2 style='color:%s'>%s</h2><p>%s</p>"
+            "<p><a href='%s'>Back to the dashboard</a> (you can close this tab).</p></body></html>"
+            % (color, "Inbox connected" if result.get("ok") else "Not connected", h.escape(result.get("message", "")), URL)).encode()
 
 
 def settings() -> config.Settings:
@@ -61,19 +127,38 @@ def _nice_time(iso: Optional[str]) -> str:
 
 # ----------------------------------------------------------------------------- read
 
+def _why_not_sending(con, s: config.Settings, today, sent_today: int, cap_today: int, queued: int) -> str:
+    """Inside today's sending hours with the sender stopped: can it send now, and if not, why not."""
+    ready = [i for i in s.inboxes if i.can_login]
+    left = sum(len(v["items"]) for v in schedule.plan(con, s, today, ready).values()) if ready else 0
+    later = "%s at 8:00" % clock.nice(schedule.next_send_day(today + timedelta(days=1)))
+    if left:
+        return "%d email%s can go out today. Press Start sending to send %s now" % (left, "" if left == 1 else "s", "it" if left == 1 else "them")
+    if not ready:
+        return "No inbox has its app password yet. Add one under Inboxes"
+    if cap_today and sent_today >= cap_today:
+        return ("Today's limit of %d is used up. Raise Emails a day under Controls to send more today, "
+                "or it carries on %s" % (cap_today, later))
+    if queued:
+        return ("%d new lead%s waiting, but none can go out today: check each inbox's Sends setting and that the "
+                "campaign's test email is approved. Otherwise %s" % (queued, " is" if queued == 1 else "s are", later))
+    return "Nothing left to send today: drop in a new lead file and it goes out today. Otherwise %s" % later
+
+
 def overview(con, s: config.Settings) -> Dict:
     today, now = clock.today(), clock.now()
     t, monday = today.isoformat(), clock.week_start(today).isoformat()
     paused = safety.paused(con)
     approved = bool(db.get_state(con, "approved"))
-    running = sender.Lock.held("send")
+    running = sender.sending()
     inboxes = []
     for i in s.inboxes:
         lim = schedule.limits(con, i, today)
         w = warmup.summary(con, i.key)
-        inboxes.append({"email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
+        held = safety.inbox_paused(con, i.key)
+        inboxes.append({"key": i.key, "limit": i.daily_limit, "sending": sender.sending(i.key), "paused": held.get("reason", "") if held else "", "google": i.uses_google_login, "email": i.email, "status": lim["why"], "warming": bool(lim.get("warming")), "sent": lim["sent"],
                         "cap": lim["cap"], "warm_sent": w["sent"], "warm_spam": w["spam"], "warm_checked": w["checked"],
-                        "sends": " and ".join(config.CAMPAIGNS[c] for c in i.campaigns)})
+                        "sends": " and ".join(config.CAMPAIGNS[c] for c in i.campaigns), "campaigns": ",".join(i.campaigns)})
     campaigns = []
     for key, name in config.CAMPAIGNS.items():
         row = con.execute(
@@ -90,7 +175,7 @@ def overview(con, s: config.Settings) -> Dict:
     cap_today = sum(i["cap"] for i in inboxes) if schedule.is_send_day(today) else 0
     human = "is_auto=0 AND classification!='bounce'"
     queue = {r["segment"]: r["n"] for r in con.execute("SELECT segment, COUNT(*) AS n FROM leads WHERE status='queued' GROUP BY segment")}
-    send_day = today if schedule.is_send_day(today) else clock.next_weekday(today)
+    send_day = today if schedule.is_send_day(today) else schedule.next_send_day(today)
     following = one("SELECT COUNT(*) FROM leads WHERE status='active'")
     due_next = one("SELECT COUNT(*) FROM leads WHERE status='active' AND next_due<=?", send_day.isoformat())
     full = f.get("full", 0)
@@ -102,17 +187,18 @@ def overview(con, s: config.Settings) -> Dict:
     elif running and schedule.fast_today(con):
         nxt = "Sending now, about one a minute"
     elif running:
-        nxt = "Sending now, spread until about 21:45"
-    elif schedule.is_send_day(today) and now < clock.at(today, 9):
-        nxt = "Today at 9:00"
-    elif schedule.is_send_day(today) and schedule.current_window_end(now) and sent_today < cap_today and sum(queue.values()):
-        nxt = "Not running right now. Press Start sending to send the rest of today's emails"
+        nxt = "Sending now, spread until about 22:45"
+    elif schedule.is_send_day(today) and now < clock.at(today, *schedule.START):
+        nxt = "Today at 8:00"
+    elif schedule.is_send_day(today) and schedule.current_window_end(now):
+        nxt = _why_not_sending(con, s, today, sent_today, cap_today, sum(queue.values()))
     else:
-        nxt = "%s at 9:00" % clock.nice(clock.next_weekday(today + timedelta(days=1)))
+        nxt = "%s at 8:00" % clock.nice(schedule.next_send_day(today + timedelta(days=1)))
     return {
         "today": "%s %d %s" % (today.strftime("%A"), today.day, today.strftime("%B")),
         "paused": paused, "approved": approved, "running": running, "next": nxt,
         "can_start": bool(approved and not paused and not running and schedule.current_window_end(now) and launchd.IS_MAC),
+        "google_ready": _google_ready(),
         "problems": s.problems,
         "inboxes": inboxes,
         "campaigns": campaigns,
@@ -230,10 +316,10 @@ def preview(con, s: config.Settings, campaign: str = "") -> List[Dict]:
             subject, body, full = templates.first_email(lead, "AB"[n % 2], s)
             out.append({"segment": report.SEGMENT_NAMES[seg], "to": lead["email"], "subject": subject, "text": full,
                         "version": "AB"[n % 2]})
-    if campaign == "ads" and not out:  # nothing imported yet: show what the emails look like for a made up business
-        for seg in ("N", "G"):
+    if campaign in ("ads", "booking") and not out:  # nothing imported yet: show what the emails look like for a made up business
+        for seg in (("R", "N", "G") if campaign == "ads" else ("K",)):
             for v in "AB":
-                sample = {"segment": seg, "campaign": "ads", "business": "Glossy PPF", "first_name": "", "area": "Al Quoz",
+                sample = {"segment": seg, "campaign": campaign, "business": "Glossy PPF", "first_name": "", "area": "Al Quoz",
                           "observation": "", "source": "", "instagram": "", "address": ""}
                 subject, body, full = templates.first_email(sample, v, s)
                 out.append({"segment": report.SEGMENT_NAMES[seg], "to": "example (a made up business)", "subject": subject,
@@ -271,7 +357,7 @@ def _import_job(log, campaign="auto"):
         for _, why in r["rejected"]:
             reasons[why] = reasons.get(why, 0) + 1
         out.append({"file": r["file"], "imported": st["imported"], "rows": st["rows"], "A": st["seg_A"], "B": st["seg_B"],
-                    "C": st["seg_C"], "N": st["seg_N"], "G": st["seg_G"], "skip": st["seg_SKIP"],
+                    "C": st["seg_C"], "N": st["seg_N"], "G": st["seg_G"], "R": st["seg_R"], "K": st["seg_K"], "skip": st["seg_SKIP"],
                     "campaign": config.CAMPAIGNS[r.get("campaign", "website")], "duplicate": st["duplicate"], "invalid": st["invalid"],
                     "suppressed": st["suppressed"], "handled": st["handled"], "fixed": st["fixed"], "fixes": r.get("fixes", [])[:3],
                     "reasons": sorted(reasons.items(), key=lambda kv: -kv[1])[:6]})
@@ -326,13 +412,15 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         ok, message = portfolio.remove(body.get("name", ""))
         return {"ok": ok, "message": message}
     if path == "/api/approve-campaign":
-        if body.get("campaign") != "ads":
+        which = body.get("campaign")
+        if which not in ("ads", "booking"):
             return {"ok": False, "message": "The website emails were approved with your test email in setup."}
-        db.set_state(con, "approved:ads", {"at": clock.iso()})
-        db.log_event(con, "approved", "Meta ads emails approved on the dashboard")
-        has_inbox = any("ads" in i.campaigns for i in settings().inboxes)
-        return {"ok": True, "message": "Meta ads emails approved." + ("" if has_inbox else
-                " They start once an inbox sends Meta ads: add one and choose Meta ads (or Both).")}
+        name = config.CAMPAIGNS[which]
+        db.set_state(con, "approved:" + which, {"at": clock.iso()})
+        db.log_event(con, "approved", "%s emails approved on the dashboard" % name)
+        has_inbox = any(which in i.campaigns for i in settings().inboxes)
+        return {"ok": True, "message": "%s emails approved." % name + ("" if has_inbox else
+                " They start once an inbox sends %s emails: add one and choose %s." % (name, name))}
     if path == "/api/mark":
         ok, message = actions.mark(con, body.get("email", ""), body.get("what", ""), body.get("note") or None)
         return {"ok": ok, "message": message}
@@ -352,13 +440,13 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         if not db.get_state(con, "approved"):
             return {"ok": False, "message": "Sending isn't approved yet (run the setup line once more)."}
         if not schedule.is_send_day(now.date()) or not schedule.current_window_end(now):
-            return {"ok": False, "message": "Emails only go out 9:00 to 22:00, Monday to Friday. Try again then."}
-        left = sum(len(v["items"]) for v in schedule.plan(con, s, now.date(), [i for i in s.inboxes if i.password]).values())
+            return {"ok": False, "message": "Emails only go out %s, Dubai time. Try again then." % schedule.hours_text()}
+        left = sum(len(v["items"]) for v in schedule.plan(con, s, now.date(), safety.sendable(con, s.inboxes)).values())
         if not left:
             return {"ok": False, "message": "Nothing left to send today: no new leads waiting, or today's limit is used up."}
         schedule.set_fast(con)
-        if not sender.Lock.held("send"):
-            launchd.start_now()
+        for i in safety.sendable(con, s.inboxes):
+            sender.spawn(i.key, fast=True)
         done = now + timedelta(minutes=left + 2)
         return {"ok": True, "message": "Sending %d email%s now, about one a minute. Done by about %s."
                 % (left, "" if left == 1 else "s", done.strftime("%H:%M"))}
@@ -366,7 +454,27 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         ov = overview(con, settings())
         if not ov["can_start"]:
             return {"ok": False, "message": "Can't start now: %s" % ov["next"]}
-        return {"ok": launchd.start_now(), "message": "Started. Today's emails go out slowly in the background."}
+        s = settings()
+        started = [i.email for i in safety.sendable(con, s.inboxes) if sender.spawn(i.key)]
+        return {"ok": True, "message": "Started %s, each on its own. Today's emails go out slowly in the background." % (", ".join(started) or "nothing new (they're already sending)")}
+    if path == "/api/inbox-campaign":
+        # What one inbox sends. One inbox can send for more than one campaign (Elheen from the RizcoReach inbox,
+        # until Elheen has its own): each email still reads as its own brand.
+        from .setup_wizard import write_env
+
+        inbox = next((i for i in settings().inboxes if i.email == (body.get("email") or "").strip().lower()), None)
+        if not inbox:
+            return {"ok": False, "message": "That inbox isn't one of yours."}
+        parts = [x.strip() for x in str(body.get("campaign") or "").lower().split(",") if x.strip()]
+        if not parts or any(x not in config.CAMPAIGNS for x in parts):
+            return {"ok": False, "message": "Pick what it sends from the list."}
+        wanted = config.campaigns_from(",".join(parts))
+        write_env({inbox.key.upper() + "_CAMPAIGN": ",".join(wanted)})
+        db.log_event(con, "inbox_campaign", "%s now sends %s" % (inbox.email, ",".join(wanted)))
+        names_ = " and ".join(config.CAMPAIGNS[c] for c in wanted)
+        waiting = [config.CAMPAIGNS[c] for c in wanted if not schedule.campaign_approved(con, c)]
+        return {"ok": True, "message": "%s now sends %s emails." % (inbox.email, names_) +
+                (" %s emails start once you approve them under Campaigns." % " and ".join(waiting) if waiting else "")}
     if path == "/api/settings":
         from .setup_wizard import write_env
 
@@ -395,8 +503,70 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         if updates:
             write_env(updates)
         return {"ok": True, "message": "Saved."}
+    if path == "/api/google-setup":
+        from .setup_wizard import write_env
+
+        cid, secret = str(body.get("client_id") or "").strip(), str(body.get("client_secret") or "").strip()
+        if not cid.endswith(".apps.googleusercontent.com"):
+            return {"ok": False, "message": "The client id ends in .apps.googleusercontent.com. Copy it from the client you made."}
+        if len(secret) < 10:
+            return {"ok": False, "message": "Paste the client secret too."}
+        write_env({"GOOGLE_CLIENT_ID": cid, "GOOGLE_CLIENT_SECRET": secret})
+        return {"ok": True, "message": "Saved. Now press Connect with Google."}
+    if path == "/api/google-start":
+        campaign = body.get("campaign") if body.get("campaign") in ("website", "ads", "both", "booking") else "website"
+        return google_start(campaign, bool(body.get("brand_new")))
+    if path == "/api/inbox-limit":
+        from .setup_wizard import write_env
+
+        key, limit = str(body.get("key") or ""), str(body.get("limit") or "").strip()
+        inbox = settings().inbox(key)
+        if not inbox:
+            return {"ok": False, "message": "No such inbox."}
+        if not limit.isdigit() or not 1 <= int(limit) <= config.MAX_DAILY_LIMIT:
+            return {"ok": False, "message": "Emails a day must be between 1 and %d." % config.MAX_DAILY_LIMIT}
+        write_env({key.upper() + "_DAILY_CAP": str(int(limit))})
+        if body.get("skip_ramp"):  # you chose your own number for a new inbox: no more ramping up to it
+            db.del_state(con, "warmup_start:" + key)
+            return {"ok": True, "message": "%s sends up to %d a day from now on." % (inbox.email, int(limit))}
+        return {"ok": True, "message": "%s sends up to %d a day (a brand new inbox still rises to it step by step)." % (inbox.email, int(limit))}
+    if path == "/api/inbox-send":
+        # Send now on one inbox: its own queue, right away, about one a minute. The other inboxes aren't touched.
+        s = settings()
+        inbox = s.inbox(str(body.get("key") or ""))
+        now = clock.now()
+        if not inbox:
+            return {"ok": False, "message": "No such inbox."}
+        if safety.paused(con):
+            return {"ok": False, "message": "Sending is paused. Resume it first."}
+        if safety.inbox_paused(con, inbox.key):
+            return {"ok": False, "message": "%s is paused. Press Resume next to it first." % inbox.email}
+        if not db.get_state(con, "approved"):
+            return {"ok": False, "message": "Sending isn't approved yet (run the setup line once more)."}
+        if not schedule.is_send_day(now.date()) or not schedule.current_window_end(now):
+            return {"ok": False, "message": "Emails only go out %s, Dubai time. Try again then." % schedule.hours_text()}
+        left = sum(len(v["items"]) for v in schedule.plan(con, s, now.date(), [inbox]).values())
+        if not left:
+            return {"ok": False, "message": "Nothing for %s to send today: no new leads for what it sends, or today's limit is used up." % inbox.email}
+        schedule.set_fast(con, inbox.key)
+        busy = sender.sending(inbox.key)
+        if not busy:
+            sender.spawn(inbox.key, fast=True)
+        return {"ok": True, "message": "%s: sending %d email%s now, about one a minute%s." % (
+            inbox.email, left, "" if left == 1 else "s", " (it was already sending and speeds up)" if busy else "")}
+    if path == "/api/clear-queue":
+        # Start fresh: every lead waiting for its first email goes. Businesses already emailed keep their follow ups.
+        n = con.execute("DELETE FROM leads WHERE status IN ('queued', 'blocked') AND first_sent_at IS NULL").rowcount
+        db.log_event(con, "queue_cleared", "%d leads removed" % n)
+        return {"ok": True, "message": "Removed %d lead%s that hadn't been emailed yet. Drop a new file in to start fresh." % (n, "" if n == 1 else "s")}
+    if path == "/api/inbox-resume":
+        key = str(body.get("key") or "")
+        if not settings().inbox(key):
+            return {"ok": False, "message": "No such inbox."}
+        safety.resume_inbox(con, key)
+        return {"ok": True, "message": "Resumed. It sends again on the next run."}
     if path == "/api/add-inbox":
-        campaign = body.get("campaign") if body.get("campaign") in ("website", "ads", "both") else "website"
+        campaign = body.get("campaign") if body.get("campaign") in ("website", "ads", "both", "booking") else "website"
         return {"job": _job(_add_inbox_job, body.get("email", ""), body.get("password", ""), bool(body.get("brand_new")), campaign)}
     raise KeyError(path)
 
@@ -437,6 +607,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/health":
             return self._reply(200, {"ok": True, "app": "rizcoreach"})
+        if url.path == "/" and "state" in url.query:  # Google sent you back from Connect with Google
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            return self._reply(200, _google_page(google_finish(q)), "text/html; charset=utf-8")
         if url.path == "/":
             page = (Path(__file__).with_name("dashboard.html")).read_text(encoding="utf-8")
             return self._reply(200, page.replace("__TOKEN__", _State.token).encode(), "text/html; charset=utf-8")
@@ -459,6 +632,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(200, {"text": report.write(con, s).read_text(encoding="utf-8")})
             if url.path == "/api/portfolio":
                 return self._reply(200, portfolio.listing())
+            if url.path == "/api/google-result":
+                pending = _State.google.get(q.get("state", ""))
+                return self._reply(200, {"done": bool(pending and pending["result"]), **((pending or {}).get("result") or {})})
             if url.path == "/api/job":
                 job = _State.jobs.get(q.get("id", ""))
                 return self._reply(200 if job else 404, job or {"error": "unknown job"})
@@ -507,9 +683,28 @@ def make_server(port: int = PORT) -> ThreadingHTTPServer:
     return server
 
 
+WATCH_EVERY = 600  # seconds between checks that the background jobs are still switched on
+
+
+def _watch_jobs(stop: threading.Event, every: int = WATCH_EVERY) -> None:
+    """Every few minutes: switch the hourly and the 8:00 job back on if they have stopped (the dashboard is the one
+    job that always runs, so it looks after the other two)."""
+    while not stop.wait(every):
+        try:
+            launchd.heal(log=lambda m: print("[%s] %s" % (clock.now().strftime("%H:%M:%S"), m), flush=True))
+        except Exception as e:  # noqa: BLE001 - the dashboard keeps running whatever happens here
+            print("[%s] Could not check the background jobs: %s" % (clock.now().strftime("%H:%M:%S"), e), flush=True)
+
+
 def serve(port: int = PORT) -> None:
     server = make_server(port)
     print("[%s] Dashboard running at http://localhost:%d/" % (clock.now().strftime("%H:%M:%S"), port), flush=True)
+    if launchd.IS_MAC:
+        try:
+            launchd.heal(log=lambda m: print("[%s] %s" % (clock.now().strftime("%H:%M:%S"), m), flush=True))
+        except Exception:  # noqa: BLE001
+            pass
+        threading.Thread(target=_watch_jobs, args=(threading.Event(),), daemon=True).start()
     server.serve_forever()
 
 

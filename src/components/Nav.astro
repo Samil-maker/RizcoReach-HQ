@@ -32,7 +32,7 @@ const isActive = (p: string) => current === p || current.startsWith(p + '/');
   <div class="nav__inner">
     <a href={h('/')} class="nav__logo" aria-label="RIZCOREACH.AE home" data-cursor-link>
       <img src="/brand/mark-80.webp" srcset="/brand/mark-80.webp 1x, /brand/mark-160.webp 2x" alt="" width="40" height="40" class="nav__mark" fetchpriority="high" />
-      <span class="nav__word">RIZCOREACH<span>.AE</span></span>
+      <img src="/brand/wordmark-light.webp" alt="" width="158" height="16" class="nav__word" />
     </a>
 
     <nav class="nav__links" aria-label="Primary">
@@ -160,17 +160,10 @@ const isActive = (p: string) => current === p || current.startsWith(p + '/');
   .nav__logo:hover .nav__mark {
     transform: rotate(-8deg) scale(1.06);
   }
+  /* The wordmark from the logo (public/brand/wordmark-light.webp). */
   .nav__word {
-    font-family: 'Geist Variable', var(--font-sans);
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: 0.2em;
-    direction: ltr;
-  }
-  .nav__word span {
-    font-weight: 300;
-    opacity: 0.5;
-    letter-spacing: 0.08em;
+    width: auto;
+    height: 16px;
   }
   .nav__links {
     display: flex;
@@ -369,8 +362,7 @@ const isActive = (p: string) => current === p || current.startsWith(p + '/');
   }
   @media (max-width: 420px) {
     .nav__word {
-      font-size: 13px;
-      letter-spacing: 0.14em;
+      height: 13px;
     }
     .nav__lang {
       padding-inline: 12px;

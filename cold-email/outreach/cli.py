@@ -49,7 +49,7 @@ def cmd_check(args) -> int:
     print("   WhatsApp number:  %s" % (names.format_whatsapp(s.whatsapp) or "(empty)"))
     print("   Test emails go to: %s" % (s.test_email_to or "(empty: set TEST_EMAIL_TO)"))
     for i in s.inboxes:
-        print("   %s: %s via %s, App Password %s" % (i.key, i.email, i.label, config.mask(i.password)))
+        print("   %s: %s via %s, %s" % (i.key, i.email, i.label, "signs in with Google" if i.uses_google_login else "App Password %s" % config.mask(i.password)))
         print("      sending: %s:%s   replies: %s:%s" % (i.smtp_host, i.smtp_port, i.imap_host, i.imap_port))
     for w in s.warnings:
         print("\n   WARNING: " + w)
@@ -76,7 +76,7 @@ def cmd_check(args) -> int:
             all_ok = False
 
         print("\n   SMTP login (sending), sends nothing:")
-        if not inbox.password:
+        if not inbox.can_login:
             print("   SKIPPED: no App Password yet")
             all_ok = False
         else:
@@ -162,7 +162,7 @@ def cmd_preview(args) -> int:
         for n, lead in enumerate(leads[: args.count]):
             variant = "AB"[n % 2]
             subject, body, full = templates.first_email(lead, variant, s)
-            problems, warnings = templates.lint(subject, body, full, 0)
+            problems, warnings = templates.lint(subject, body, full, 0, templates.allowed_links(s), templates.word_limit(lead))
             print("\n" + "-" * 72)
             print("Sample %d, version %s (%s), to %s, %d words" % (n + 1, variant, "with price" if variant == "A" else "no price",
                                                                   lead["email"], templates.word_count(body)))
@@ -310,7 +310,7 @@ def cmd_approve(args) -> int:
         lim = schedule.limits(con, i, clock.today())
         print("  %s: %s" % (i.email, lim["why"]))
     print("\nPreview the first day:   rizco send --dry-run")
-    print("Start sending:           rizco send   (or let the 9:00 job do it, see README step 7)")
+    print("Start sending:           rizco send   (or let the 8:00 job do it, see README step 7)")
     return 0
 
 
@@ -324,27 +324,53 @@ def cmd_send(args) -> int:
     if not args.dry_run and not os.environ.get("OUTREACH_JUST_UPDATED"):
         from . import updater
 
-        if updater.available() and not sender.Lock.held("send"):
+        if updater.available() and not sender.sending() and not args.inbox:
             message = updater.update(con, log=sender.log)
             if message.startswith("Updated"):  # start again on the new version before sending anything
                 sender.log(message + " Starting again on the new version.")
                 os.environ["OUTREACH_JUST_UPDATED"] = "1"
-                again = ["send"] + (["--limit", str(args.limit)] if args.limit is not None else []) + (["--fast"] if args.fast else [])
+                again = ["send"] + (["--limit", str(args.limit)] if args.limit is not None else []) + (["--fast"] if args.fast else []) + (["--inbox", args.inbox] if args.inbox else [])
                 os.execv(sys.executable, [sys.executable, str(config.ROOT / "run.py")] + again)
+    if args.inbox and not s.inbox(args.inbox):
+        print("No inbox %r. Use one of: %s" % (args.inbox, ", ".join(i.key for i in s.inboxes)))
+        return 1
     if args.fast and not args.dry_run:
-        schedule.set_fast(con)
-    run = sender.SendRun(con, s, dry_run=args.dry_run, limit=args.limit, fast=args.fast)
+        schedule.set_fast(con, args.inbox)
+    run = sender.SendRun(con, s, dry_run=args.dry_run, limit=args.limit, fast=args.fast, only=args.inbox)
     if args.dry_run:
         run.run()
         return 0
     if args.limit is not None:
         print("Sending at most %d emails today (the daily limit still applies)." % args.limit)
-    with sender.Lock():
-        sender.log("Send started. Leave this window open, or let the 9:00 job run it. Ctrl+C stops it safely.")
+    if not args.inbox and len(s.inboxes) > 1 and args.limit is None:
+        return send_every_inbox(con, s, args.fast)
+    with sender.Lock(sender.inbox_lock(args.inbox) if args.inbox else "send"):
+        who = s.inbox(args.inbox).email if args.inbox else "every inbox"
+        sender.log("Send started for %s. Leave this window open, or let the 8:00 job run it. Ctrl+C stops it safely." % who)
         try:
             run.run()
+        except sender.Restart:
+            run.release()
+            sender.log("Stopping to start again on the new version. %d emails were sent so far." % run.sent)
         except KeyboardInterrupt:
+            run.release()
             sender.log("Stopped by you. %d emails were sent. Run send again any time today to carry on." % run.sent)
+    return 0
+
+
+def send_every_inbox(con, s: Settings, fast: bool = False) -> int:
+    """The 8:00 job: every inbox sends on its own, with its own queue and pace, so none waits for another. It waits
+    for them all (that keeps the Mac awake), then writes the report."""
+    import time
+
+    with sender.Lock("send"):
+        started = [i for i in safety.sendable(con, s.inboxes) if sender.spawn(i.key, fast)]
+        sender.log("Sending from %s, each on its own (logs/send-<inbox>.log)."
+                   % (", ".join(i.email for i in started) if started else "no inbox (they're already sending)"))
+        time.sleep(5)
+        while any(sender.sending(i.key) for i in s.inboxes):
+            time.sleep(30)
+        report.write(con, s)
     return 0
 
 
@@ -451,10 +477,10 @@ def cmd_launchd(args) -> int:
     for w in launchd.warnings():
         print("WARNING: " + w + "\n")
     print(launchd.install())
-    print("\nImportant: the job only runs if your Mac is on and awake at 9:00 (if it was asleep, it runs as soon as it")
+    print("\nImportant: the job only runs if your Mac is on and awake at 8:00 (if it was asleep, it runs as soon as it")
     print("wakes, and sends whatever fits in what is left of the windows). Keep it plugged in with the lid open.")
-    print("To make the Mac wake itself at 8:55 on weekdays, run once:")
-    print("  sudo pmset repeat wakeorpoweron MTWRF 08:55:00")
+    print("To make the Mac wake itself at 7:55 every day, run once:")
+    print("  sudo pmset repeat wakeorpoweron MTWRFSU 07:55:00")
     return 0
 
 
@@ -491,7 +517,7 @@ def cmd_auto(args) -> int:
                 sender.log(line.strip())
             if st["imported"]:
                 launchd.notify("RizcoReach: %d new leads imported" % st["imported"],
-                               "A %d, B %d, C %d, skipped %d. They go out from the next 9:00 run."
+                               "A %d, B %d, C %d, skipped %d. They go out from the next 8:00 run."
                                % (st["seg_A"], st["seg_B"], st["seg_C"], st["seg_SKIP"]))
         from . import warmup
 
@@ -501,8 +527,8 @@ def cmd_auto(args) -> int:
             sender.log("Warm up skipped this hour: %s" % e)
         if s.problems or not any(i.has_imap for i in s.inboxes):
             sender.log("Settings incomplete, not checking replies: " + " ".join(s.problems))
-        elif sender.Lock.held("send"):
-            sender.log("The 9:00 send is running and checks replies itself.")
+        elif sender.sending():
+            sender.log("A send is running and checks its inbox's replies itself.")
         else:
             found = replies.check_all(con, s, log=sender.log)
             hot = [r for r in found if r["label"] in ("interested", "question")]
@@ -514,7 +540,7 @@ def cmd_auto(args) -> int:
         report.write(con, s)
         from . import updater
 
-        if updater.due(con) and not sender.Lock.held("send"):
+        if updater.due(con) and not sender.sending():
             sender.log(updater.update(con, log=sender.log))
         start_sending_if_needed(con, s)
     finally:
@@ -526,15 +552,19 @@ def start_sending_if_needed(con, s: Settings) -> bool:
     """During sending hours: if emails can still go out today and the sender isn't running, start it."""
     now = clock.now()
     today = now.date()
-    if not launchd.IS_MAC or sender.Lock.held("send") or safety.paused(con) or not db.get_state(con, "approved"):
+    if not launchd.IS_MAC or safety.paused(con) or not db.get_state(con, "approved"):
         return False
     if not schedule.is_send_day(today) or not schedule.current_window_end(now) or now >= clock.at(today, *schedule.LAST_PLANNED):
         return False
-    left = sum(len(v["items"]) for v in schedule.plan(con, s, today, [i for i in s.inboxes if i.password]).values())
-    if not left:
-        return False
-    sender.log("%d emails can still go out today. Starting the sender." % left)
-    return launchd.start_now()
+    started = False
+    for inbox in safety.sendable(con, s.inboxes):  # each inbox on its own: one that's busy never holds up another
+        if sender.sending(inbox.key):
+            continue
+        left = sum(len(v["items"]) for v in schedule.plan(con, s, today, [inbox]).values())
+        if left:
+            sender.log("%s: %d emails can still go out today. Starting its send." % (inbox.email, left))
+            started = sender.spawn(inbox.key) or started
+    return started
 
 
 def _open_folder(path, name: str) -> int:
@@ -580,9 +610,28 @@ def cmd_dashboard(args) -> int:
 
 
 def cmd_update(args) -> int:
+    import os
+
     from . import updater
 
-    print(updater.update(db.connect()))
+    message = updater.update(db.connect())
+    print(message)
+    if message.startswith("Updated") and sender.sending():
+        # The sends running now still have the old wording: start them again on the new version (its own code)
+        os.execv(sys.executable, [sys.executable, str(config.ROOT / "run.py"), "restart-sending"])
+    return 0
+
+
+def cmd_restart_sending(args) -> int:
+    """Every inbox that is sending stops between two emails and starts again on the version on disk now. Leads
+    still in the queue get the new wording, since each email is written just before it goes out."""
+    con = db.connect()
+    if not sender.sending():
+        print("Nothing is sending right now. The next send uses the new version.")
+        return 0
+    print("Restarting the sends on the new version (this can take up to two minutes)...")
+    done = sender.restart_running(con)
+    print("Done: %d %s sending on the new version." % (len(done), "inbox is" if len(done) == 1 else "inboxes are"))
     return 0
 
 
@@ -599,15 +648,16 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("leads", help="open the folder where you drop lead files")
     sub.add_parser("reports", help="open the folder with the daily reports")
     sub.add_parser("update", help="get the latest version now (it also updates itself once a day)")
+    sub.add_parser("restart-sending", help="start the sends that are running again, on the latest version")
     sub.add_parser("auto", help="what the hourly job runs: new lead files, replies, report")
     sub.add_parser("check", help="check .env, DNS (SPF/DKIM/DMARC) and the SMTP and IMAP logins. Sends nothing")
     sp = sub.add_parser("import", help="import the lead files in leads/inbox/")
     sp.add_argument("--map", action="append", metavar='FIELD="Column"', help='say which column is which, e.g. --map email="Contact Email"')
     sp.add_argument("--no-site-check", action="store_true", help="skip the website checks (leads with a website become Skip)")
-    sp.add_argument("--campaign", choices=["auto", "website", "ads"], default="auto",
+    sp.add_argument("--campaign", choices=["auto", "website", "ads", "booking"], default="auto",
                     help="website or ads (Meta ads). auto: Lead Hunter's Meta ads export is ads, the rest website")
     sp = sub.add_parser("preview", help="show the segments and sample emails")
-    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "a", "b", "c", "n", "g"])
+    sp.add_argument("--segment", choices=["A", "B", "C", "N", "G", "R", "K", "a", "b", "c", "n", "g", "r", "k"])
     sp.add_argument("--count", type=int, default=3)
     sp = sub.add_parser("test-email", help="send ONE real test email to yourself (asks first)")
     sp.add_argument("--to")
@@ -617,6 +667,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--dry-run", action="store_true", help="show exactly what would be sent today, send nothing")
     sp.add_argument("--limit", type=int, help="send fewer than the daily limit today")
     sp.add_argument("--fast", action="store_true", help="send the rest of today's emails about one a minute")
+    sp.add_argument("--inbox", help="only this inbox (inbox1, inbox2...): its own queue, right away with --fast")
     sub.add_parser("replies", help="check the inbox for replies, stop sequences, draft answers")
     sp = sub.add_parser("report", help="write today's report to reports/")
     sp.add_argument("--weekly", action="store_true", help="include the weekly review (added on Fridays anyway)")
@@ -629,14 +680,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("suppress", help="never email this address (or @domain.com) again")
     sp.add_argument("email")
     sp.add_argument("reason", nargs="?")
-    sp = sub.add_parser("launchd", help="the Mac job that sends at 9:00 on weekdays: install, uninstall, status, show")
+    sp = sub.add_parser("launchd", help="the Mac job that sends at 8:00 every day: install, uninstall, status, show")
     sp.add_argument("action", choices=["install", "uninstall", "status", "show"])
     sub.add_parser("help")
     return p
 
 
 COMMANDS = {
-    "setup": cmd_setup, "auto": cmd_auto, "add-inbox": cmd_add_inbox, "dashboard": cmd_dashboard, "leads": cmd_leads, "reports": cmd_reports, "update": cmd_update,
+    "setup": cmd_setup, "auto": cmd_auto, "add-inbox": cmd_add_inbox, "dashboard": cmd_dashboard, "leads": cmd_leads, "reports": cmd_reports, "update": cmd_update, "restart-sending": cmd_restart_sending,
     "check": cmd_check, "import": cmd_import, "preview": cmd_preview, "test-email": cmd_test_email,
     "approve": cmd_approve, "send": cmd_send, "replies": cmd_replies, "report": cmd_report, "status": cmd_status,
     "resume": cmd_resume, "mark": cmd_mark, "suppress": cmd_suppress, "launchd": cmd_launchd,

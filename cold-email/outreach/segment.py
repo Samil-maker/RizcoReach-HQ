@@ -6,10 +6,14 @@ B  no website        no website, or the "website" is only Instagram, a link page
 C  outdated website  we confirmed a real problem on their homepage (or clear signs of an old site)
 SKIP                 a good modern website, or a site we could not check (we never guess)
 
+Elheen campaign (the booking system, files you mark as Elheen or name with "elheen" or "booking"):
+K  bookings          every service business: the email asks how they handle bookings today
+SKIP                 set in the file
+
 Meta ads campaign (from Lead Hunter's Meta ads export, or files you mark as Meta ads):
 N  no Meta ads       Lead Hunter checked the Ad Library and found none, so the email can say so
 G  general           not checked: the email makes no claim about their ads
-SKIP                 already running Meta ads
+R                    running Meta ads: the email opens with that
 """
 from __future__ import annotations
 
@@ -97,18 +101,26 @@ def decide(lead: Dict, site: Optional[Dict] = None) -> Dict:
     return {"segment": "C", "segment_reason": reason, "observation": line, "observation_kind": kind}
 
 
+def decide_booking(lead: Dict) -> Dict:
+    """Segment for an Elheen lead: one email for every service business, unless the file says skip."""
+    if (lead.get("segment") or "").strip().upper() == "SKIP":
+        return {"segment": "SKIP", "segment_reason": "set in the file"}
+    return {"segment": "K", "segment_reason": "service business, for the booking system"}
+
+
 ADS_NONE = re.compile(r"not running ads|no ads found|no meta ads|^\s*(none|no|false|0)\s*$", re.I)
 ADS_RUNNING = re.compile(r"running ads|^\s*(running|yes|true)\s*$", re.I)
 
 
 def decide_ads(lead: Dict) -> Dict:
     """Segment for a Meta ads lead, from what Lead Hunter found in the Ad Library."""
-    forced = {"N": "N", "G": "G", "SKIP": "SKIP"}.get((lead.get("segment") or "").strip().upper())
+    forced = {"N": "N", "G": "G", "R": "R", "SKIP": "SKIP"}.get((lead.get("segment") or "").strip().upper())
     if forced:
         return {"segment": forced, "segment_reason": "set in the file"}
     meta, tags = lead.get("meta_ads") or "", lead.get("tags") or ""
     if ADS_NONE.search(meta) or re.search(r"no meta ads", tags, re.I):
         return {"segment": "N", "segment_reason": "no Meta ads found in the Ad Library"}
     if ADS_RUNNING.search(meta) or re.search(r"running ads", tags, re.I):
-        return {"segment": "SKIP", "segment_reason": "already running Meta ads"}
+        # They already pay for ads, so junk leads are a pain they know: the email opens with that.
+        return {"segment": "R", "segment_reason": "running Meta ads (checked in the Ad Library)"}
     return {"segment": "G", "segment_reason": "Meta ads not checked, so the email makes no claim about them"}

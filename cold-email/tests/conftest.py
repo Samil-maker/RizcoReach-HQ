@@ -67,6 +67,7 @@ ENV = {
     "INBOX1_EMAIL": "samilatrizcoreach@gmail.com",
     "INBOX1_PROVIDER": "gmail",
     "INBOX1_APP_PASSWORD": "abcd efgh ijkl mnop",
+    "DAILY_LIMIT": "50",  # most tests were written around 50 a day (the default is now 500, Gmail's own limit)
 }
 
 
@@ -80,6 +81,7 @@ class FakeSMTP:
     """Stands in for smtplib.SMTP_SSL. Collects every message."""
 
     outbox = []
+    auths = []
     refuse = {}       # address -> (code, text): that recipient is refused
     fail_data = None  # (code, text): the server refuses everything
 
@@ -91,6 +93,28 @@ class FakeSMTP:
             import smtplib
 
             raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+
+    def ehlo_or_helo_if_needed(self):
+        self.said_hello = True
+
+    def auth(self, mechanism, authobject, initial_response_ok=True):
+        # Connect with Google: XOAUTH2 with the access token Google gave (good-token in the tests).
+        import smtplib
+
+        if not getattr(self, "said_hello", False):  # what Gmail does: AUTH before EHLO is refused with 503
+            return 503, b"5.5.1 EHLO/HELO first. A mail transaction protocol command was issued out of sequence."
+
+        said = authobject()
+        FakeSMTP.auths.append((mechanism, said))
+        if mechanism != "XOAUTH2" or "auth=Bearer good-token" not in said:
+            if "auth=Bearer no-gmail-scope" in said:
+                # What Gmail does: the reason as a base64 JSON challenge, an empty answer, then 503 (smtplib's "yes").
+                import base64
+
+                assert authobject(base64.b64encode(b'{"status":"400","schemes":"Bearer","scope":"https://mail.google.com/"}')) == ""
+                return 503, b"5.5.1 Bad sequence of commands"
+            raise smtplib.SMTPAuthenticationError(535, b"5.7.8 Username and Password not accepted")
+        return 235, b"2.7.0 Accepted"
 
     def send_message(self, msg):
         import smtplib
@@ -129,6 +153,7 @@ def no_network_mail(monkeypatch):
 @pytest.fixture
 def smtp(monkeypatch):
     FakeSMTP.outbox = []
+    FakeSMTP.auths = []
     FakeSMTP.refuse = {}
     FakeSMTP.fail_data = None
     monkeypatch.setattr(mailer, "_connect", lambda inbox, timeout=30: FakeSMTP())

@@ -199,7 +199,7 @@ const en = {
     ],
     tags: ['Dubai based', 'SME growth', 'Website development', 'SEO specialists', 'Local SEO', 'Meta & Google Ads', 'UAE & GCC', '5+ years experience'],
     officeLabel: 'Studio',
-    office: 'Latifa Tower, Sheikh Zayed Road, Dubai',
+    office: 'Dubai, United Arab Emirates',
   },
   process: {
     label: 'How it works',
@@ -403,7 +403,7 @@ const ar: typeof en = {
     ],
     tags: ['مقرّنا دبي', 'نموّ الشركات', 'تطوير المواقع', 'متخصّصو السيو', 'السيو المحلي', 'إعلانات ميتا وجوجل', 'الإمارات والخليج', '+5 سنوات خبرة'],
     officeLabel: 'الاستوديو',
-    office: 'برج لطيفة، شارع الشيخ زايد، دبي',
+    office: 'دبي، الإمارات العربية المتحدة',
   },
   process: {
     label: 'كيف نعمل',
