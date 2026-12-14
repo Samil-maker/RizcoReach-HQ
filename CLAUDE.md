@@ -2,7 +2,8 @@
 
 RizcoReach is Samil's Dubai agency (websites and Meta ads). Elheen (elheen.com) is the side business, a booking
 system, run as the "booking" campaign. `lead-hunter/` is the Chrome extension that finds leads, `cold-email/` the
-Python cold email system that runs on Samil's Mac.
+Python cold email system that runs on Samil's Mac. `study-lock/` is Samil's personal
+Safari extension for studying on YouTube (not part of the business).
 
 ## Everything follows Alex Hormozi's principles
 
@@ -40,4 +41,5 @@ links are `MEETING_LINK`, `FORM_LINK` and `ELHEEN_LINK`. Elheen emails never men
 - Don't run tasks in the background, and don't use subagents: keep usage low.
 - No force pushes: a fresh branch per change, squash merged.
 - Tests: `cd cold-email && python3 -m pytest -q` (also on Python 3.9, the Mac's version), `npm test` and
-  `node lead-hunter/test/e2e.mjs` for Lead Hunter.
+  `node lead-hunter/test/e2e.mjs` for Lead Hunter. `node --test study-lock/test/*.test.mjs` and
+  `node study-lock/test/e2e.mjs` for Study Lock.

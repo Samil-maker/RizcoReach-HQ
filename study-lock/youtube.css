@@ -1,0 +1,34 @@
+/* Study Lock: hides YouTube's distractions on the pages that stay open. Whole pages (home feed, search, Shorts,
+   other channels) are covered by the screens in screen.js. */
+
+/* Recommended videos next to and under the video. Playlists and live chat stay. */
+ytd-watch-flexy #related,
+ytd-watch-next-secondary-results-renderer,
+/* Comments */
+ytd-watch-flexy #comments,
+ytd-comments#comments,
+/* The side menu: Home, Shorts, Subscriptions, Explore */
+#guide-button,
+tp-yt-app-drawer#guide,
+ytd-mini-guide-renderer,
+/* Shorts shelves on channel pages */
+ytd-reel-shelf-renderer,
+ytd-rich-shelf-renderer[is-shorts],
+/* Notifications */
+ytd-notification-topbar-button-renderer,
+/* Suggestions inside the player: end screen, cards, "More videos" when paused */
+.ytp-endscreen-content,
+.ytp-ce-element,
+.ytp-suggestion-set,
+.ytp-pause-overlay,
+.ytp-autonav-endscreen-countdown-overlay,
+.ytp-videowall-still,
+/* The home feed, which the study home replaces */
+ytd-browse[page-subtype='home'] {
+  display: none !important;
+}
+
+/* With the side menu gone, pages use the full width. */
+ytd-app ytd-page-manager {
+  margin-left: 0 !important;
+}
