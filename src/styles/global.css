@@ -413,6 +413,9 @@ html.lenis body {
   background-clip: text;
   color: transparent;
   padding-inline-end: 0.04em;
+  /* The fill only paints inside this box: extend it so descenders (the g in “ringing”) aren't cut. */
+  padding-block-end: 0.2em;
+  margin-block-end: -0.2em;
 }
 .section--paper .chrome-text {
   background: linear-gradient(176deg, #000 0%, #555 30%, #111 52%, #8a8a8a 70%, #000 100%);
@@ -749,8 +752,9 @@ html.lenis body {
   overflow: clip;
   overflow-clip-margin: 0.12em;
   vertical-align: top;
-  padding-block-end: 0.06em;
-  margin-block-end: -0.06em;
+  /* Room for italic descenders (the y in “buyers”, “dry”) without changing the layout. */
+  padding-block-end: 0.2em;
+  margin-block-end: -0.2em;
 }
 :root[lang='ar'] .w {
   overflow-clip-margin: 0.4em;

@@ -31,7 +31,7 @@ interface Props {
   bodyClass?: string;
 }
 
-const { lang, title, description, path, ogImage = '/og.jpg', schema = [], noindex = false, hideFooterCta = false, bodyClass = '' } = Astro.props;
+const { lang, title, description, path, ogImage = '/og.jpg?v=meta-ads', schema = [], noindex = false, hideFooterCta = false, bodyClass = '' } = Astro.props;
 const ui = useUI(lang);
 const abs = (p: string) => new URL(p, SITE.url).toString().replace(/\/$/, '') || SITE.url;
 const canonical = path === '/' && lang === 'en' ? `${SITE.url}/` : abs(href(lang, path));
@@ -47,7 +47,7 @@ const org = {
   logo: `${SITE.url}/icon-512.png`,
   image: `${SITE.url}/og.jpg`,
   description:
-    'Website development and SEO agency in Dubai, also offering Meta and Google Ads management for SMEs across the UAE.',
+    'Meta Ads agency in Dubai running Facebook and Instagram lead generation campaigns for SMEs across the UAE, plus website development and SEO.',
   telephone: SITE.phone,
   email: SITE.email,
   priceRange: '$$$',
@@ -60,7 +60,7 @@ const org = {
     { '@type': 'City', name: 'Dubai' },
     { '@type': 'Country', name: 'United Arab Emirates' },
   ],
-  knowsAbout: ['Website Development', 'Web Design', 'Search Engine Optimisation', 'Local SEO', 'Meta Ads', 'Google Ads'],
+  knowsAbout: ['Meta Ads', 'Facebook Ads', 'Instagram Ads', 'Lead Generation', 'Website Development', 'Search Engine Optimisation'],
   sameAs: [SITE.instagram, SITE.facebook],
 };
 const jsonld = [org, ...schema];

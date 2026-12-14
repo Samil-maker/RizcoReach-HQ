@@ -299,20 +299,20 @@ export const services: Service[] = [
   {
     slug: 'meta-ads',
     key: 'ads',
-    param: 'meta-google-ads',
+    param: 'meta-ads',
     tool: '/tools/meta-ads-calculator',
     en: {
-      metaTitle: 'Meta Ads & Google Ads Agency in Dubai | Lead Generation | RizcoReach',
+      metaTitle: 'Meta Ads Agency in Dubai | Facebook & Instagram Ads | RizcoReach',
       metaDescription:
-        'Meta (Facebook & Instagram) and Google Ads management for Dubai and UAE businesses. Lead generation campaigns, creative and lead centres that deliver qualified enquiries.',
-      kicker: 'Meta & Google Ads · Dubai & UAE',
+        'Meta (Facebook & Instagram) ads management for Dubai and UAE businesses. Lead generation campaigns, creative and lead centres that deliver qualified enquiries.',
+      kicker: 'Meta Ads · Dubai & UAE',
       title: 'Qualified leads. <em>This month.</em>',
-      sub: 'High-converting Meta (Facebook & Instagram) and Google campaigns that deliver qualified leads, not tire-kickers. Perfect while your SEO builds, or to launch a new website with a bang.',
+      sub: 'High-converting Facebook and Instagram campaigns that deliver qualified leads, not tire-kickers. No setup fee, one flat monthly rate, and a full refund if you don’t get a qualified lead in 14 days.',
       primary: 'Book an ads strategy call',
       secondary: 'Forecast your leads',
       intro: {
         label: 'Why paid ads',
-        text: 'SEO compounds over months. Ads work this week. We build complete acquisition systems on Meta and Google: the offer, the creative, the targeting and the lead centre that qualifies every enquiry before it reaches your team.',
+        text: 'SEO compounds over months. Ads work this week. We build complete acquisition systems on Facebook and Instagram: the offer, the creative, the targeting and the lead centre that qualifies every enquiry before it reaches your team.',
       },
       included: {
         label: 'What’s included',
@@ -322,7 +322,7 @@ export const services: Service[] = [
           { icon: 'compass', t: 'Campaign strategy', d: 'Offer, audience and campaign structure planned around your market, margins and capacity.' },
           { icon: 'image', t: 'Scroll-stopping creative', d: 'Ad creative and copy built around your niche and location, with weekly creative refreshes.' },
           { icon: 'users', t: 'Meta lead centres', d: 'Lead forms and centres that capture, qualify and deliver homeowner and business leads in real time.' },
-          { icon: 'search', t: 'Google Search & Maps ads', d: 'Be the first result when high-intent customers search for exactly what you sell.' },
+          { icon: 'target', t: 'Audience & placement testing', d: 'Feed, Reels and Stories placements tested against your ideal customer, with budget moved to whatever wins.' },
           { icon: 'refresh', t: 'Retargeting', d: 'Stay in front of warm visitors and past enquiries until they are ready to book.' },
           { icon: 'chart', t: 'Pipeline transparency', d: 'Weekly reporting on leads, cost per lead and what turned into revenue.' },
         ],
@@ -335,7 +335,7 @@ export const services: Service[] = [
           { t: 'Offer & creative', d: 'We craft the angle, write the copy and produce creatives built to stop the scroll.' },
           { t: 'Launch', d: 'Campaigns, lead forms and tracking go live, with every lead delivered straight to your team.' },
           { t: 'Optimise', d: 'Weekly creative refreshes and budget shifts toward what produces qualified leads.' },
-          { t: 'Scale', d: 'When the numbers work, we scale spend and expand into new audiences and channels.' },
+          { t: 'Scale', d: 'When the numbers work, we scale spend and expand into new audiences and placements.' },
         ],
       },
       why: {
@@ -343,7 +343,7 @@ export const services: Service[] = [
         title: 'Performance, <em>not promises.</em>',
         items: [
           { k: 'AED 5M+', t: 'UAE market expertise', d: 'We’ve invested over AED 5M in paid media across Dubai and the GCC. We know what converts in this market.' },
-          { k: 'Monthly', t: 'No lock-in contracts', d: 'We work month-to-month. Our results keep you, not a contract.' },
+          { k: 'Monthly', t: 'No lock-in contracts', d: 'We work month-to-month with no setup fee. Our results keep you, not a contract.' },
           { k: 'Niche', t: 'Vertical specialisation', d: 'We go deep in specific industries. That focus means faster results and sharper creatives for your niche.' },
         ],
       },
@@ -358,7 +358,8 @@ export const services: Service[] = [
         title: 'Paid ads questions,<br/><em>answered.</em>',
         items: [
           { q: 'How quickly will I see leads?', a: 'Paid campaigns can start bringing in enquiries soon after launch. The first weeks are about learning what converts; from there we optimise weekly toward qualified leads.' },
-          { q: 'Meta Ads or Google Ads, which is better?', a: 'They do different jobs. Google captures people already searching for your service; Meta creates demand and works brilliantly for visual, local and high-ticket services. Many clients use both.' },
+          { q: 'Why only Meta ads?', a: 'Focus. Your customers spend hours a day on Facebook and Instagram, and Meta’s targeting and lead forms work brilliantly for local, visual and high-ticket services. Doing one platform deeply beats doing several averagely.' },
+          { q: 'What if it doesn’t work?', a: 'If you don’t get a qualified lead in your first 14 days, you get a full refund.' },
           { q: 'What ad budget do I need?', a: 'It depends on your market, your customer value and how many leads you can handle. Our Meta Ads calculator helps you model it, and we will recommend a realistic starting budget on our call.' },
           { q: 'Do you create the ads?', a: 'Yes. Strategy, copy and creative production are part of the service, with weekly creative refreshes to keep performance strong.' },
           { q: 'Are there long contracts?', a: 'No. We work month-to-month. Our results keep you, not a contract.' },
@@ -366,17 +367,17 @@ export const services: Service[] = [
       },
     },
     ar: {
-      metaTitle: 'وكالة إعلانات ميتا وجوجل في دبي | استقطاب العملاء | RizcoReach',
+      metaTitle: 'وكالة إعلانات ميتا في دبي | إعلانات فيسبوك وإنستغرام | RizcoReach',
       metaDescription:
-        'إدارة إعلانات ميتا (فيسبوك وإنستغرام) وجوجل للشركات في دبي والإمارات. حملات استقطاب عملاء وتصاميم ومراكز عملاء تجلب طلبات مؤهَّلة.',
-      kicker: 'إعلانات ميتا وجوجل · دبي والإمارات',
+        'إدارة إعلانات ميتا (فيسبوك وإنستغرام) للشركات في دبي والإمارات. حملات استقطاب عملاء وتصاميم ومراكز عملاء تجلب طلبات مؤهَّلة.',
+      kicker: 'إعلانات ميتا · دبي والإمارات',
       title: 'عملاء مؤهَّلون. <em>هذا الشهر.</em>',
-      sub: 'حملات عالية التحويل على ميتا (فيسبوك وإنستغرام) وجوجل تجلب عملاء مؤهَّلين لا متصفّحين عابرين. مثالية بينما يُبنى ترتيبك في البحث، أو لإطلاق موقع جديد بقوة.',
+      sub: 'حملات عالية التحويل على فيسبوك وإنستغرام تجلب عملاء مؤهَّلين لا متصفّحين عابرين. بدون رسوم إعداد، وسعر شهري ثابت، واسترداد كامل إن لم تحصل على عميل مؤهَّل خلال 14 يوماً.',
       primary: 'احجز مكالمة استراتيجية إعلانات',
       secondary: 'توقّع عملاءك',
       intro: {
         label: 'لماذا الإعلانات المدفوعة',
-        text: 'السيو يتراكم على مدى أشهر، والإعلانات تعمل هذا الأسبوع. نبني أنظمة استقطاب متكاملة على ميتا وجوجل: العرض والتصميم والاستهداف ومركز العملاء الذي يؤهّل كل طلب قبل أن يصل إلى فريقك.',
+        text: 'السيو يتراكم على مدى أشهر، والإعلانات تعمل هذا الأسبوع. نبني أنظمة استقطاب متكاملة على فيسبوك وإنستغرام: العرض والتصميم والاستهداف ومركز العملاء الذي يؤهّل كل طلب قبل أن يصل إلى فريقك.',
       },
       included: {
         label: 'ما يشمله',
@@ -386,7 +387,7 @@ export const services: Service[] = [
           { icon: 'compass', t: 'استراتيجية الحملات', d: 'العرض والجمهور وهيكل الحملة مخطّطة حول سوقك وهوامشك وقدرتك الاستيعابية.' },
           { icon: 'image', t: 'تصاميم تلفت الانتباه', d: 'تصاميم ونصوص إعلانية مبنية لتخصصك ومنطقتك، مع تحديث أسبوعي للتصاميم.' },
           { icon: 'users', t: 'مراكز العملاء على ميتا', d: 'نماذج ومراكز تلتقط طلبات أصحاب المنازل والشركات وتؤهّلها وتسلّمها لحظياً.' },
-          { icon: 'search', t: 'إعلانات بحث وخرائط جوجل', d: 'كن النتيجة الأولى عندما يبحث العملاء عالي النية عمّا تبيعه تماماً.' },
+          { icon: 'target', t: 'اختبار الجماهير والمواضع', d: 'نختبر مواضع الصفحة الرئيسية والريلز والقصص على عميلك المثالي، وننقل الميزانية إلى ما ينجح.' },
           { icon: 'refresh', t: 'إعادة الاستهداف', d: 'ابقَ أمام الزوار المهتمين والاستفسارات السابقة حتى يصبحوا جاهزين للحجز.' },
           { icon: 'chart', t: 'شفافية مسار المبيعات', d: 'تقارير أسبوعية عن العملاء وتكلفة العميل وما تحوّل إلى إيرادات.' },
         ],
@@ -399,7 +400,7 @@ export const services: Service[] = [
           { t: 'العرض والتصميم', d: 'نصوغ الزاوية ونكتب النصوص وننتج تصاميم تُوقف التمرير.' },
           { t: 'الإطلاق', d: 'تنطلق الحملات والنماذج والتتبّع، ويصل كل عميل مباشرة إلى فريقك.' },
           { t: 'التحسين', d: 'تحديث أسبوعي للتصاميم وتوجيه الميزانية نحو ما يجلب عملاء مؤهَّلين.' },
-          { t: 'التوسّع', d: 'عندما تنجح الأرقام، نرفع الإنفاق ونتوسّع إلى جماهير وقنوات جديدة.' },
+          { t: 'التوسّع', d: 'عندما تنجح الأرقام، نرفع الإنفاق ونتوسّع إلى جماهير ومواضع جديدة.' },
         ],
       },
       why: {
@@ -407,7 +408,7 @@ export const services: Service[] = [
         title: 'أداء، <em>لا وعود.</em>',
         items: [
           { k: '+5 ملايين', t: 'خبرة في السوق الإماراتي', d: 'استثمرنا أكثر من 5 ملايين درهم في الإعلانات المدفوعة في دبي والخليج. نعرف ما الذي يحقق التحويل في هذا السوق.' },
-          { k: 'شهرياً', t: 'بلا عقود ملزمة', d: 'نعمل شهراً بشهر. نتائجنا هي ما يُبقيك معنا، لا العقد.' },
+          { k: 'شهرياً', t: 'بلا عقود ملزمة', d: 'نعمل شهراً بشهر وبدون رسوم إعداد. نتائجنا هي ما يُبقيك معنا، لا العقد.' },
           { k: 'تخصّص', t: 'التخصّص في القطاعات', d: 'نتعمّق في قطاعات محددة، وهذا التركيز يعني نتائج أسرع وتصاميم أدق لتخصصك.' },
         ],
       },
@@ -422,7 +423,8 @@ export const services: Service[] = [
         title: 'أسئلة الإعلانات المدفوعة،<br/><em>مُجاب عنها.</em>',
         items: [
           { q: 'متى سأرى العملاء؟', a: 'يمكن أن تبدأ الحملات المدفوعة بجلب الاستفسارات بعد الإطلاق بفترة قصيرة. الأسابيع الأولى لتعلّم ما يحقق التحويل، ثم نحسّن أسبوعياً نحو العملاء المؤهَّلين.' },
-          { q: 'إعلانات ميتا أم جوجل، أيهما أفضل؟', a: 'لكلٍ دوره. جوجل يلتقط من يبحث عن خدمتك بالفعل، وميتا يصنع الطلب ويتفوّق في الخدمات المرئية والمحلية وعالية القيمة. كثير من العملاء يستخدمون الاثنين.' },
+          { q: 'لماذا إعلانات ميتا فقط؟', a: 'التركيز. عملاؤك يقضون ساعات يومياً على فيسبوك وإنستغرام، واستهداف ميتا ونماذج الطلب فيها تتفوّق في الخدمات المحلية والمرئية وعالية القيمة. إتقان منصة واحدة بعمق أفضل من إدارة عدة منصات بشكل متوسط.' },
+          { q: 'ماذا لو لم تنجح الحملة؟', a: 'إن لم تحصل على عميل مؤهَّل خلال أول 14 يوماً، تستردّ المبلغ كاملاً.' },
           { q: 'ما الميزانية الإعلانية التي أحتاجها؟', a: 'تعتمد على سوقك وقيمة عميلك وعدد العملاء الذين تستطيع استيعابهم. تساعدك حاسبة إعلانات ميتا على تقديرها، وسنوصي بميزانية بداية واقعية في مكالمتنا.' },
           { q: 'هل تصمّمون الإعلانات؟', a: 'نعم. الاستراتيجية والنصوص وإنتاج التصاميم جزء من الخدمة، مع تحديث أسبوعي للتصاميم للحفاظ على قوة الأداء.' },
           { q: 'هل هناك عقود طويلة؟', a: 'لا. نعمل شهراً بشهر. نتائجنا هي ما يُبقيك معنا، لا العقد.' },

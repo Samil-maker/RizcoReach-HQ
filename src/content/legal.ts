@@ -146,7 +146,7 @@ const termsEn: Doc = {
     {
       h: 'Services',
       p: [
-        'RizcoReach provides website design and development, search engine optimisation (SEO), and paid digital advertising and lead generation services (including Meta and Google Ads) to businesses in the UAE. All service engagements are governed by a separate service agreement signed between RizcoReach and the client.',
+        'RizcoReach provides website design and development, search engine optimisation (SEO), and paid digital advertising and lead generation services (including Meta Ads) to businesses in the UAE. All service engagements are governed by a separate service agreement signed between RizcoReach and the client.',
       ],
     },
     {
@@ -190,7 +190,7 @@ const termsAr: Doc = {
   sections: [
     {
       h: 'الخدمات',
-      p: ['تقدّم RizcoReach خدمات تصميم وتطوير المواقع، وتحسين محركات البحث (SEO)، والإعلانات الرقمية المدفوعة واستقطاب العملاء (بما في ذلك إعلانات ميتا وجوجل) للشركات في الإمارات. تخضع جميع الخدمات لاتفاقية خدمة منفصلة موقّعة بين RizcoReach والعميل.'],
+      p: ['تقدّم RizcoReach خدمات تصميم وتطوير المواقع، وتحسين محركات البحث (SEO)، والإعلانات الرقمية المدفوعة واستقطاب العملاء (بما في ذلك إعلانات ميتا) للشركات في الإمارات. تخضع جميع الخدمات لاتفاقية خدمة منفصلة موقّعة بين RizcoReach والعميل.'],
     },
     {
       h: 'الأدوات المجانية',

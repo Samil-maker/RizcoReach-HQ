@@ -12,7 +12,7 @@ const en = {
     industries: 'Industries',
     faq: 'FAQ',
     contact: 'Contact',
-    cta: 'Start a project',
+    cta: 'Get more leads',
     menu: 'Menu',
     close: 'Close',
     home: 'Home',
@@ -20,7 +20,7 @@ const en = {
   services: {
     web: 'Website Development',
     seo: 'SEO',
-    ads: 'Meta & Google Ads',
+    ads: 'Meta Ads',
   },
   tools: {
     audit: 'Website Audit',
@@ -30,9 +30,9 @@ const en = {
   },
   footer: {
     ctaLabel: 'Ready when you are',
-    ctaTitle: ['Let’s build something', 'that ranks.'],
+    ctaTitle: ['Let’s get your phone', 'ringing.'],
     ctaSub: 'Tell us about your business. We read every enquiry and reply within one working day.',
-    ctaButton: 'Start your project',
+    ctaButton: 'Get more leads',
     whatsapp: 'WhatsApp us',
     servicesTitle: 'Services',
     toolsTitle: 'Free tools',
@@ -43,7 +43,7 @@ const en = {
     privacy: 'Privacy Policy',
     terms: 'Terms & Conditions',
     rights: 'All rights reserved.',
-    tagline: 'Website development, SEO & Meta Ads agency in Dubai.',
+    tagline: 'Meta Ads agency in Dubai. Websites and SEO too.',
     backToTop: 'Back to top',
   },
   common: {
@@ -75,7 +75,7 @@ const ar: typeof en = {
     industries: 'القطاعات',
     faq: 'الأسئلة الشائعة',
     contact: 'تواصل معنا',
-    cta: 'ابدأ مشروعك',
+    cta: 'احصل على عملاء أكثر',
     menu: 'القائمة',
     close: 'إغلاق',
     home: 'الرئيسية',
@@ -83,7 +83,7 @@ const ar: typeof en = {
   services: {
     web: 'تطوير المواقع الإلكترونية',
     seo: 'تحسين محركات البحث (SEO)',
-    ads: 'إعلانات ميتا وجوجل',
+    ads: 'إعلانات ميتا',
   },
   tools: {
     audit: 'فحص الموقع الإلكتروني',
@@ -93,9 +93,9 @@ const ar: typeof en = {
   },
   footer: {
     ctaLabel: 'نحن جاهزون متى كنت جاهزاً',
-    ctaTitle: ['لنَبنِ معاً موقعاً', 'يتصدّر النتائج.'],
+    ctaTitle: ['لنجعل هاتفك', 'لا يتوقّف عن الرنين.'],
     ctaSub: 'حدّثنا عن عملك. نقرأ كل طلب بعناية ونردّ خلال يوم عمل واحد.',
-    ctaButton: 'ابدأ مشروعك',
+    ctaButton: 'احصل على عملاء أكثر',
     whatsapp: 'راسلنا على واتساب',
     servicesTitle: 'الخدمات',
     toolsTitle: 'أدوات مجانية',
@@ -106,7 +106,7 @@ const ar: typeof en = {
     privacy: 'سياسة الخصوصية',
     terms: 'الشروط والأحكام',
     rights: 'جميع الحقوق محفوظة.',
-    tagline: 'وكالة تطوير مواقع وتحسين محركات البحث وإعلانات ميتا في دبي.',
+    tagline: 'وكالة إعلانات ميتا في دبي، والمواقع والسيو أيضاً.',
     backToTop: 'العودة للأعلى',
   },
   common: {

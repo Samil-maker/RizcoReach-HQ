@@ -1,6 +1,6 @@
 const en = {
   primary: 'Schedule your free consultation',
-  secondary: 'Free website audit',
+  secondary: 'Forecast your leads',
   resultsLabel: 'Real results',
   resultsTitle: 'What our clients say',
   whoLabel: 'Who we help',
@@ -10,11 +10,11 @@ const en = {
   mistakesTitle: 'The 3 mistakes<br/><em>keeping you stuck.</em>',
   mistakesSub: 'Before we build or launch anything, we fix the problems that silently kill most websites and ad spend.',
   systemLabel: 'Your growth system',
-  systemTitle: 'Website, SEO and ads,<br/><em>working as one.</em>',
+  systemTitle: 'Meta ads, website and SEO,<br/><em>working as one.</em>',
   system: (aud: string) => [
+    { key: 'ads', icon: 'megaphone', t: 'Leads this month', d: `Facebook and Instagram campaigns that bring you qualified ${aud}, filtered before they reach your team.`, href: '/services/meta-ads' },
     { key: 'web', icon: 'monitor', t: 'A website that wins trust', d: `A fast, premium website built around what ${aud} need to see before they get in touch.`, href: '/services/website-development' },
     { key: 'seo', icon: 'search', t: 'Rank where they search', d: `Local SEO and service pages that put you in front of ${aud} searching on Google right now.`, href: '/services/seo' },
-    { key: 'ads', icon: 'megaphone', t: 'Leads this month', d: `Meta and Google campaigns that bring qualified ${aud} while your rankings compound.`, href: '/services/meta-ads' },
   ],
   expectLabel: 'What you can expect',
   expectTitle: 'When we<br/><em>work together.</em>',
@@ -29,7 +29,7 @@ const en = {
   steps: [
     { t: 'Apply for a consultation', d: 'Fill in a short form so we can understand your business, your goals, and whether we’re the right fit for each other.' },
     { t: 'Strategy call', d: 'We map out exactly how we’d approach your market, what we’d build, and what results you can expect.' },
-    { t: 'We go live', d: 'Your website, SEO and campaigns are built, launched and optimised. You focus on the customers.' },
+    { t: 'We go live', d: 'Your campaigns launch, with the website and SEO behind them when you need them, and get optimised every week. You focus on the customers.' },
   ],
   otherLabel: 'Other industries',
   learn: 'Learn more',
@@ -37,7 +37,7 @@ const en = {
 
 const ar: typeof en = {
   primary: 'احجز استشارتك المجانية',
-  secondary: 'فحص مجاني لموقعك',
+  secondary: 'توقّع عدد عملائك',
   resultsLabel: 'نتائج حقيقية',
   resultsTitle: 'ماذا يقول عملاؤنا',
   whoLabel: 'من نساعد',
@@ -47,11 +47,11 @@ const ar: typeof en = {
   mistakesTitle: '3 أخطاء<br/><em>تعيق نموّك.</em>',
   mistakesSub: 'قبل أن نبني أو نطلق أي شيء، نعالج المشكلات التي تقتل بصمت معظم المواقع والميزانيات الإعلانية.',
   systemLabel: 'نظام نموّك',
-  systemTitle: 'الموقع والسيو والإعلانات،<br/><em>تعمل كمنظومة واحدة.</em>',
+  systemTitle: 'إعلانات ميتا والموقع والسيو،<br/><em>تعمل كمنظومة واحدة.</em>',
   system: (aud: string) => [
+    { key: 'ads', icon: 'megaphone', t: 'عملاء هذا الشهر', d: `حملات فيسبوك وإنستغرام تجلب لك ${aud} المؤهَّلين، مُصفَّين قبل أن يصلوا إلى فريقك.`, href: '/services/meta-ads' },
     { key: 'web', icon: 'monitor', t: 'موقع يكسب الثقة', d: `موقع سريع وفاخر مبني حول ما يحتاج ${aud} رؤيته قبل أن يتواصلوا.`, href: '/services/website-development' },
     { key: 'seo', icon: 'search', t: 'تصدّر حيث يبحثون', d: `سيو محلي وصفحات خدمات تضعك أمام ${aud} الذين يبحثون على جوجل الآن.`, href: '/services/seo' },
-    { key: 'ads', icon: 'megaphone', t: 'عملاء هذا الشهر', d: `حملات ميتا وجوجل تجلب ${aud} المؤهَّلين بينما يتراكم ترتيبك في البحث.`, href: '/services/meta-ads' },
   ],
   expectLabel: 'ما الذي تتوقعه',
   expectTitle: 'عندما<br/><em>نعمل معاً.</em>',
@@ -66,7 +66,7 @@ const ar: typeof en = {
   steps: [
     { t: 'قدّم طلب استشارة', d: 'املأ نموذجاً قصيراً لنفهم عملك وأهدافك، وإن كنا الخيار المناسب لبعضنا.' },
     { t: 'مكالمة الاستراتيجية', d: 'نرسم بدقة كيف سنتعامل مع سوقك، وما سنبنيه، والنتائج التي يمكنك توقعها.' },
-    { t: 'ننطلق', d: 'يُبنى موقعك وسيو وحملاتك ويُطلق ويُحسَّن. وتركّز أنت على العملاء.' },
+    { t: 'ننطلق', d: 'تنطلق حملاتك، مع الموقع والسيو خلفها عند الحاجة، وتُحسَّن كل أسبوع. وتركّز أنت على العملاء.' },
   ],
   otherLabel: 'قطاعات أخرى',
   learn: 'اعرف المزيد',

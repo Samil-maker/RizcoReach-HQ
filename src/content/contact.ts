@@ -23,17 +23,17 @@ export const businessAges = [
 export const budgets: Record<string, string[]> = {
   'website-development': ['AED 2,000 - 5,000', 'AED 5,000 - 10,000', 'AED 10,000 - 20,000', 'AED 20,000 - 40,000', 'AED 40,000+'],
   seo: ['AED 1,500 - 3,000', 'AED 3,000 - 6,000', 'AED 6,000 - 10,000', 'AED 10,000 - 20,000', 'AED 20,000+'],
-  'meta-google-ads': ['AED 1,000 - 3,000', 'AED 3,000 - 7,000', 'AED 7,000 - 15,000', 'AED 15,000 - 30,000', 'AED 30,000+'],
+  'meta-ads': ['AED 1,000 - 3,000', 'AED 3,000 - 7,000', 'AED 7,000 - 15,000', 'AED 15,000 - 30,000', 'AED 30,000+'],
 };
 
 const en = {
   meta: {
     title: 'Contact RizcoReach | Book a Free Strategy Call',
     description:
-      "Book a free strategy call with RizcoReach, Dubai's website development and SEO agency. Tell us about your business and we'll be in touch within 24 hours.",
+      "Book a free strategy call with RizcoReach, Dubai's Meta Ads agency. Tell us about your business and we'll be in touch within 24 hours.",
   },
-  kicker: 'Start your project',
-  title: 'Let’s build something <em>that ranks.</em>',
+  kicker: 'Get more leads',
+  title: 'Let’s get your phone <em>ringing.</em>',
   sub: 'A few quick questions so we can come prepared. It takes about 3 minutes, and we read every submission before we call.',
   direct: 'Prefer to talk directly?',
   email: 'Email',
@@ -53,9 +53,9 @@ const en = {
     steps: ['Service', 'Business', 'Goals', 'Details'],
     s1: { title: 'What can we help you with?', hint: 'Pick the one that matters most right now. We can cover the rest on the call.' },
     services: [
+      { v: 'meta-ads', t: 'Meta Ads', d: 'Qualified leads from Facebook & Instagram' },
       { v: 'website-development', t: 'Website Development', d: 'A new website or a full redesign' },
       { v: 'seo', t: 'SEO', d: 'Rank higher on Google and Maps' },
-      { v: 'meta-google-ads', t: 'Meta & Google Ads', d: 'Qualified leads from paid campaigns' },
     ],
     s2: { title: 'Tell us about your business' },
     industry: 'Type of business',
@@ -67,7 +67,7 @@ const en = {
     budgetLabels: {
       'website-development': 'Website development budget',
       seo: 'Monthly SEO budget',
-      'meta-google-ads': 'Monthly ad budget',
+      'meta-ads': 'Monthly ad budget',
     } as Record<string, string>,
     budgetHint: 'A rough range helps us recommend the right plan.',
     notSure: 'Not sure yet',
@@ -75,7 +75,7 @@ const en = {
     placeholders: {
       'website-development': 'Do you have a website today? What’s not working about it, or what do you need built?',
       seo: 'Where do you show up on Google today? Which services and areas do you want to rank for?',
-      'meta-google-ads': 'What does your lead situation look like? Too few leads, the wrong leads, or an inconsistent flow?',
+      'meta-ads': 'What does your lead situation look like? Too few leads, the wrong leads, or an inconsistent flow?',
     } as Record<string, string>,
     s4: { title: 'Where should we reach you?' },
     first: 'First name',
@@ -103,10 +103,10 @@ const ar: typeof en = {
   meta: {
     title: 'تواصل مع RizcoReach | احجز استشارة مجانية',
     description:
-      'احجز استشارة استراتيجية مجانية مع RizcoReach، وكالة تطوير المواقع وتحسين محركات البحث في دبي. حدّثنا عن عملك وسنتواصل معك خلال 24 ساعة.',
+      'احجز استشارة استراتيجية مجانية مع RizcoReach، وكالة إعلانات ميتا في دبي. حدّثنا عن عملك وسنتواصل معك خلال 24 ساعة.',
   },
-  kicker: 'ابدأ مشروعك',
-  title: 'لنَبنِ معاً موقعاً <em>يتصدّر النتائج.</em>',
+  kicker: 'احصل على عملاء أكثر',
+  title: 'لنجعل هاتفك <em>لا يتوقّف عن الرنين.</em>',
   sub: 'بضعة أسئلة سريعة لنأتي مستعدّين. تستغرق نحو 3 دقائق، ونقرأ كل طلب قبل أن نتصل.',
   direct: 'تفضّل التواصل مباشرة؟',
   email: 'البريد',
@@ -126,9 +126,9 @@ const ar: typeof en = {
     steps: ['الخدمة', 'العمل', 'الأهداف', 'التفاصيل'],
     s1: { title: 'كيف يمكننا مساعدتك؟', hint: 'اختر الأهم لك الآن، ويمكننا مناقشة الباقي في المكالمة.' },
     services: [
+      { v: 'meta-ads', t: 'إعلانات ميتا', d: 'عملاء مؤهَّلون من فيسبوك وإنستغرام' },
       { v: 'website-development', t: 'تطوير المواقع', d: 'موقع جديد أو إعادة تصميم كاملة' },
       { v: 'seo', t: 'تحسين محركات البحث', d: 'ترتيب أعلى في جوجل والخرائط' },
-      { v: 'meta-google-ads', t: 'إعلانات ميتا وجوجل', d: 'عملاء مؤهَّلون من الحملات المدفوعة' },
     ],
     s2: { title: 'حدّثنا عن عملك' },
     industry: 'نوع النشاط',
@@ -140,7 +140,7 @@ const ar: typeof en = {
     budgetLabels: {
       'website-development': 'ميزانية تطوير الموقع',
       seo: 'ميزانية السيو الشهرية',
-      'meta-google-ads': 'الميزانية الإعلانية الشهرية',
+      'meta-ads': 'الميزانية الإعلانية الشهرية',
     },
     budgetHint: 'نطاق تقريبي يساعدنا على اقتراح الخطة المناسبة.',
     notSure: 'لست متأكداً بعد',
@@ -148,7 +148,7 @@ const ar: typeof en = {
     placeholders: {
       'website-development': 'هل لديك موقع اليوم؟ ما الذي لا يعمل فيه، أو ما الذي تحتاج بناءه؟',
       seo: 'أين تظهر على جوجل اليوم؟ ما الخدمات والمناطق التي تريد التصدّر فيها؟',
-      'meta-google-ads': 'كيف يبدو وضع العملاء لديك؟ قلة الطلبات، أم طلبات غير مناسبة، أم تدفّق غير منتظم؟',
+      'meta-ads': 'كيف يبدو وضع العملاء لديك؟ قلة الطلبات، أم طلبات غير مناسبة، أم تدفّق غير منتظم؟',
     },
     s4: { title: 'كيف نتواصل معك؟' },
     first: 'الاسم الأول',
