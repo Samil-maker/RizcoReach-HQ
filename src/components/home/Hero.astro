@@ -33,7 +33,7 @@ const lines = c.title.map((l) => {
       <p class="hero__lead lead">{c.sub}</p>
       <div class="hero__ctas" data-hero-ctas>
         <Btn href={href(lang, '/contact')} label={c.primary} variant="primary" size="lg" magnetic />
-        <Btn href={href(lang, '/tools/website-audit')} label={c.secondary} icon="gauge" size="lg" />
+        <Btn href={href(lang, c.secondaryHref)} label={c.secondary} icon={c.secondaryIcon} size="lg" />
       </div>
       <ul class="hero__points" role="list">
         {
@@ -112,6 +112,11 @@ const lines = c.title.map((l) => {
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+    /* The gradient only paints inside this box: extend it so italic descenders and overhangs aren't cut. */
+    padding-block-end: 0.2em;
+    margin-block-end: -0.2em;
+    padding-inline-end: 0.06em;
+    margin-inline-end: -0.06em;
   }
   @keyframes hero-rise {
     from {

@@ -301,7 +301,8 @@ const i18n = JSON.stringify({
 
     // Prefill from the URL (?service=seo, ?industry=healthcare-clinics).
     const params = new URLSearchParams(location.search);
-    const svc = params.get('service');
+    // Older links used ?service=meta-google-ads; Google Ads is no longer offered.
+    const svc = params.get('service') === 'meta-google-ads' ? 'meta-ads' : params.get('service');
     if (svc) form.querySelectorAll<HTMLInputElement>('[name="service_type"]').forEach((i) => (i.checked = i.value === svc));
     const ind = params.get('industry');
     if (ind) {
