@@ -3,7 +3,7 @@
 RizcoReach is Samil's Dubai agency (websites and Meta ads). Elheen (elheen.com) is the side business, a booking
 system, run as the "booking" campaign. `lead-hunter/` is the Chrome extension that finds leads, `cold-email/` the
 Python cold email system that runs on Samil's Mac. `study-lock/` is Samil's personal
-Safari extension for studying on YouTube (not part of the business).
+Chrome extension for studying on YouTube (not part of the business).
 
 ## Everything follows Alex Hormozi's principles
 

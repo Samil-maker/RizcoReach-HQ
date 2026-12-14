@@ -315,6 +315,8 @@ try {
   await step('the popup starts a session after one confirmation', async () => {
     await popup.setViewportSize({ width: 320, height: 440 });
     await popup.goto(extUrl('popup.html'));
+    await popup.locator('[data-incognito]').waitFor(); // Incognito isn't allowed in a fresh profile
+    assert.equal(await popup.getByRole('button', { name: 'Open the setting' }).count(), 1);
     await shot(popup, 'popup-start');
     await popup.click('[data-minutes="90"]');
     await popup.getByText('Lock for 1 hour 30 min?').waitFor();

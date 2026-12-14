@@ -12,6 +12,36 @@ let ticker = null;
 
 const header = () => h('div', { class: 'head' }, h('span', { class: 'mark' }, S.lockIcon(16), 'Study Lock'));
 
+/** Chrome keeps extensions out of Incognito windows unless allowed, which would make a session easy to skip. */
+async function incognitoAllowed() {
+  try {
+    if (ext.extension && ext.extension.isAllowedIncognitoAccess) return await ext.extension.isAllowedIncognitoAccess();
+  } catch {
+    /* not a browser that asks */
+  }
+  return true;
+}
+
+function incognitoNotice() {
+  return h(
+    'div',
+    { class: 'notice', 'data-incognito': '' },
+    h('p', {}, 'Incognito windows get around Study Lock. Turn on ', h('span', { class: 'strong' }, 'Allow in Incognito'), ' to close that gap.'),
+    h(
+      'button',
+      {
+        class: 'btn link',
+        type: 'button',
+        onclick: () => {
+          ext.tabs.create({ url: 'chrome://extensions/?id=' + ext.runtime.id });
+          window.close();
+        },
+      },
+      'Open the setting',
+    ),
+  );
+}
+
 function pickView() {
   const custom = h('input', { type: 'number', min: S.MIN_MINUTES, max: S.MAX_MINUTES, step: 5, placeholder: '75', 'aria-label': 'Minutes' });
   const choose = (min) => {
@@ -146,7 +176,7 @@ async function render() {
   clearInterval(ticker);
   ticker = null;
   const body = state.session ? activeView(state.session) : picked ? confirmView(picked) : pickView();
-  app.replaceChildren(header(), body, footer());
+  app.replaceChildren(...[header(), (await incognitoAllowed()) ? null : incognitoNotice(), body, footer()].filter(Boolean));
   if (state.session) ticker = setInterval(tick, 1000);
 }
 

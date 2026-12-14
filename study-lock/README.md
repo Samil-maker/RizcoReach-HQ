@@ -1,6 +1,6 @@
 # Study Lock
 
-A Safari (and Chrome) extension for studying on YouTube without the distractions.
+A Chrome extension for studying on YouTube without the distractions. It can also be packaged for Safari later.
 
 - **YouTube shows only your study channels, all the time.** Videos, playlists and channel pages from Rajat Arora
   (@rajataroraofficial) and PW Commerce Wallah Class 12 (@pwcommercewallahclass12) open. Every other video,
@@ -16,44 +16,34 @@ A Safari (and Chrome) extension for studying on YouTube without the distractions
 Change the channels on the settings page (the **Edit** link in the popup). Paste a channel's address, like
 `youtube.com/@rajataroraofficial`.
 
-## Install it in Safari on your Mac
+## Install it in Chrome on your Mac
 
-You need Xcode (free, from the Mac App Store). This is a one-time setup.
+1. Unzip `study-lock.zip` and put the `study-lock` folder somewhere it can stay, like Documents. Chrome loads the
+   extension from that folder, so moving or deleting it removes Study Lock.
+2. In Chrome, open `chrome://extensions` and turn on **Developer mode** (top right).
+3. Click **Load unpacked** and pick the `study-lock` folder.
+4. Click the puzzle piece in Chrome's toolbar and pin **Study Lock**, so its button is always there.
+5. On the Study Lock card, click **Details** and turn on **Allow in Incognito**. Without it, an Incognito window gets
+   around a study session. The popup reminds you until it's on.
+6. Reload any YouTube tabs that were open before.
 
-1. Get this folder onto your Mac: pull this branch, or download the `study-lock` zip and unzip it.
-2. Open Terminal in the folder that holds `study-lock` and run:
+To update after a change: replace the folder, then click the reload arrow on the Study Lock card in
+`chrome://extensions`.
 
-   ```bash
-   xcrun safari-web-extension-converter study-lock --macos-only --app-name "Study Lock"
-   ```
+## Safari (later)
 
-   Press Enter to accept the suggested settings. Xcode opens with a new "Study Lock" project.
-3. In Xcode, click the project at the top of the left sidebar. For **each** target (Study Lock and Study Lock
-   Extension), open **Signing & Capabilities** and set **Team** to your Apple ID ("Personal Team"). Add your Apple
-   ID under **Add an Account…** if it isn't listed. A free Apple ID is enough.
-4. Press **⌘R** (Product → Run). A small Study Lock window opens. You can close it, but keep the app in your
-   Applications or wherever Xcode put it: Safari loads the extension from it.
-5. In Safari, open **Settings → Extensions** and tick **Study Lock**. Then:
-   - set it to allow every website (**Edit Websites… → Other websites: Allow**). Without this, Safari asks site by
-     site and the study session can't close other websites.
-   - tick **Allow in Private Browsing**, or a private window gets around it.
-
-If Study Lock doesn't appear in Safari's list: **Safari → Settings → Advanced → Show features for web developers**,
-then **Develop → Allow Unsigned Extensions**. Safari turns this off every time it quits, so setting the Team in
-step 3 is the better fix.
-
-To update after a change: pull, then press ⌘R in Xcode again.
-
-## Chrome
-
-`chrome://extensions` → turn on **Developer mode** → **Load unpacked** → pick the `study-lock` folder.
+Safari needs the extension packaged as a Mac app with Xcode:
+`xcrun safari-web-extension-converter study-lock --macos-only --app-name "Study Lock"`, set the Team to your Apple
+ID in Signing & Capabilities for both targets, press ⌘R, then tick Study Lock in Safari → Settings → Extensions,
+allow it on every website and in Private Browsing.
 
 ## What it can't do
 
-- It works inside the browser it's installed in. Other browsers and Mac apps aren't covered. To lock those during
-  study, use **System Settings → Screen Time** (Downtime with only Safari allowed, or App Limits).
-- Anything you install yourself, you can switch off in Safari's settings. Study Lock makes cheating slow and
+- It works in Chrome only. Safari, other browsers and Mac apps aren't covered. To lock those during study, use
+  **System Settings → Screen Time** (Downtime with only Chrome allowed, or App Limits).
+- Anything you install yourself, you can switch off at `chrome://extensions`. Study Lock makes cheating slow and
   deliberate, not impossible.
+- Chrome's own pages (new tab, settings) and PDF files opened in Chrome aren't covered.
 - Sign in to YouTube before a session: Google's sign-in page is closed during one.
 - YouTube changes its page layout from time to time. The channel check uses YouTube's oEmbed service, which rarely
   changes, but the hidden recommendations and comments may need a small update to `youtube.css` when the layout
