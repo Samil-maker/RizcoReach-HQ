@@ -687,6 +687,8 @@ Mussafah, Abu Dhabi`),
 
   LH.DEFAULT_SETTINGS = {
     country: 'AE',
+    dailyGoal: 50, // new leads a day: the Today screen counts towards it
+    relatedOnly: true, // only keep businesses whose Google category is the kind you hunt
     autoEnrich: true,
     placesKey: '',
     placesAuto: true,

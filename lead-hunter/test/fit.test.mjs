@@ -132,6 +132,12 @@ test('fit score: new and dead websites first, an email makes it hot, a good webs
   assert.ok(score(fresh()) > score(lead()) && score(lead()) > score(lead({ emails: [] })));
   assert.equal(LH.fitClass(score(lead({ website: 'https://x.example/', site: WORKING }))), 'cold');
   assert.deepEqual(LH.fitScore(fresh(), S, NOW).parts.map((p) => p.label), ['Just opened', 'No website', 'Has an email', 'Has a WhatsApp number']);
+  // Real customers, but not a big chain; already paying for ads.
+  const withReviews = (n, x = {}) => lead({ sources: { maps: { placeId: 'p1', reviews: n } }, ...x });
+  assert.equal(score(withReviews(40)) - score(lead()), 6);
+  assert.equal(score(withReviews(2)), score(lead()), 'a handful of reviews says nothing');
+  assert.ok(score(withReviews(5000)) < score(lead()), 'a big chain sinks');
+  assert.deepEqual(LH.fitScore(withReviews(40, { adsCheck: { state: 'running' } }), S, NOW).parts.slice(-2).map((p) => p.label), ['40 Google reviews: real customers already', 'Already pays for ads']);
 });
 
 test('tags say why at a glance', () => {

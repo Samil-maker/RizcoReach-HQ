@@ -90,11 +90,18 @@ function mergeProspect(lead, item, ctx) {
  */
 async function ingestProspects(items, ctx = {}) {
   const settings = await getSettings();
-  const preset = ctx.finderId ? LH.presetsFor(settings).find((n) => n.name === ctx.niche) : null;
+  const preset = ctx.finderId || ctx.capture ? LH.presetsFor(settings).find((n) => n.name === ctx.niche) : null;
   const result = await locked(async () => {
-    const { prospectIndex = {}, prospectNames = {}, contactHistory = {}, finder } = await store.get(['prospectIndex', 'prospectNames', 'contactHistory', 'finder']);
+    const { prospectIndex = {}, prospectNames = {}, contactHistory = {}, finder, related = {}, categorySeen = {}, myTerms = {} } = await store.get(['prospectIndex', 'prospectNames', 'contactHistory', 'finder', 'related', 'categorySeen', 'myTerms']);
     const run = finder && ctx.finderId === finder.id ? finder : null;
-    const stats = run ? (run.stats = { found: 0, duplicate: 0, contacted: 0, fewReviews: 0, manyReviews: 0, excluded: 0, kept: 0, ...(run.stats || {}) }) : null;
+    const stats = run ? (run.stats = { found: 0, duplicate: 0, contacted: 0, fewReviews: 0, manyReviews: 0, excluded: 0, unrelated: 0, kept: 0, ...(run.stats || {}) }) : null;
+    // Only businesses related to what you hunt (Hormozi: the right list beats a bigger list). Your own search words
+    // for this kind count too. What was left out, and as what, is kept so you can allow a category with one click.
+    const kind = preset && settings.relatedOnly !== false ? { ...preset, keywords: [...preset.keywords, ...(myTerms[preset.name] || [])] } : null;
+    const unrelatedCats = {};
+    let unrelated = 0;
+    let skipped = 0;
+    const seen = (categorySeen[ctx.niche] = categorySeen[ctx.niche] || {});
     const touched = new Map();
     const fresh = [];
     let contacted = 0;
@@ -120,10 +127,18 @@ async function ingestProspects(items, ctx = {}) {
         const isNewListing = !!(item.maps && item.maps.open);
         const why = reviews < preset.minReviews && !isNewListing ? 'fewReviews' : reviews > preset.maxReviews ? 'manyReviews' : LH.excludeHit(preset, item.name, item.category) ? 'excluded' : '';
         if (why) {
-          stats[why]++;
+          if (stats) stats[why]++;
+          skipped++;
           continue;
         }
       }
+      if (isNew && kind && item.category && !LH.related(item.category, kind, related[kind.name]).ok) {
+        unrelated++;
+        unrelatedCats[item.category] = (unrelatedCats[item.category] || 0) + 1;
+        if (stats) stats.unrelated++;
+        continue;
+      }
+      if (isNew && item.category && ctx.niche) seen[item.category] = (seen[item.category] || 0) + 1;
       if (isNew) {
         const site = item.website && LH.linkKind(LH.safeUrl(item.website)) === 'website' ? LH.rootDomain(item.website) : '';
         id = item.maps && item.maps.placeId ? `p:m:${item.maps.placeId}` : item.instagram ? `p:i:${item.instagram.username.toLowerCase()}` : site ? `p:w:${site}` : (item.emails || [])[0] ? `p:e:${String(item.emails[0]).toLowerCase()}` : `p:x:${LH.normName(item.name).replace(/[^a-z0-9]/g, '')}`;
@@ -135,9 +150,17 @@ async function ingestProspects(items, ctx = {}) {
       touched.set(id, lead);
       if (isNew && !fresh.includes(id)) fresh.push(id);
     }
-    const writes = { prospectIndex, prospectNames };
+    const writes = { prospectIndex, prospectNames, categorySeen };
     for (const [id, l] of touched) writes[leadKey(id)] = l;
     const counted = fresh;
+    if (run && unrelated) {
+      run.unrelatedCats = { ...(run.unrelatedCats || {}) };
+      run.unrelatedKinds = { ...(run.unrelatedKinds || {}) }; // which kind each was left out of (All types mixes them)
+      for (const [c, n] of Object.entries(unrelatedCats)) {
+        run.unrelatedCats[c] = (run.unrelatedCats[c] || 0) + n;
+        run.unrelatedKinds[c] = ctx.niche;
+      }
+    }
     if (run && ['running', 'paused'].includes(run.status)) {
       run.added += counted.length;
       run.found += (items || []).length;
@@ -152,7 +175,8 @@ async function ingestProspects(items, ctx = {}) {
     }
     await store.set(writes);
     const websites = counted.filter((id) => LH.ownWebsite(touched.get(id)));
-    return { added: counted.length, ids: counted, websites, contacted, leads: counted.map((id) => touched.get(id)) };
+    const opened = counted.filter((id) => LH.opening(touched.get(id), settings)).length;
+    return { added: counted.length, ids: counted, websites, contacted, unrelated, unrelatedCats, skipped, opened, leads: counted.map((id) => touched.get(id)) };
   });
   igAuto(result.leads, settings);
   igFindAuto(result.leads.filter((l) => !LH.ownWebsite(l)), settings); // with a website: after its check, which may find it
@@ -570,7 +594,12 @@ function buildQueue(pairs, sources) {
       out.push({ src, engine, kind, q: q(city), start, keyword, area: `${city}#${start}`, city, niche });
     }
   };
-  for (const { keyword, area, niche } of pairs) {
+  for (const { keyword, area, niche, at } of pairs) {
+    // A part of the map (Scan this map): the search term alone, inside the map on screen. Maps only.
+    if (at) {
+      if (want.includes('maps')) out.push({ src: 'maps', q: keyword, keyword, area, niche, at });
+      continue;
+    }
     if (want.includes('maps')) out.push({ src: 'maps', q: `${keyword} ${area}`, keyword, area, niche });
     if (want.includes('web')) out.push({ src: 'web', engine: 'google', kind: 'web', q: `${keyword} ${area}`, keyword, area, niche });
     if (want.includes('mail')) {
@@ -586,25 +615,68 @@ function buildQueue(pairs, sources) {
   }
   return out;
 }
-/** What is left of a preset: its searches in order, minus the finished ones. */
-async function presetQueue(preset, keywords, areas, sources, mode = 'email') {
-  const done = await searchesDone(bucket(preset.name, mode));
-  const all = buildQueue(keywords.flatMap((keyword) => areas.map((area) => ({ keyword, area, niche: preset.name }))), sources);
-  return { all: all.length, left: all.filter((x) => !done[doneKey(x)]) };
+/* The searches' memory (searchStats): every search remembers how many times it ran, what it found and how many new,
+   related businesses it brought. Tomorrow's run is planned from it (LH.planSearches): the proven searches come back
+   every two weeks (new businesses open every week), a share of every run tests new ones, and searches that brought
+   nothing wait two months. So a run never "runs out", and it gets better the more you use it. */
+async function searchMemory() {
+  const { searchStats = {}, searchDone = {}, searchStatsMigrated } = await store.get(['searchStats', 'searchDone', 'searchStatsMigrated']);
+  if (!searchStatsMigrated) {
+    // Searches finished before 4.3 have no record of what they brought: each counts as one run that brought one.
+    for (const [b, done] of Object.entries(searchDone))
+      for (const [k, at] of Object.entries(done || {})) if (!searchStats[memKey(k, b)]) searchStats[memKey(k, b)] = { runs: 1, found: 0, kept: 1, opened: 0, last: Number(at) || now(), niche: b.replace(/#contact$/, '') };
+    await store.set({ searchStats, searchStatsMigrated: true });
+  }
+  return searchStats;
+}
+/** A search's memory key: the WhatsApp tab keeps its own (it looks for numbers, not emails). */
+const memKey = (key, b) => (/#contact$/.test(b) ? `wa:${key}` : key);
+async function rememberSearch(q, niche, mode, found, got) {
+  const key = memKey(doneKey(q), bucket(niche, mode));
+  await locked(async () => {
+    const { searchStats = {} } = await store.get('searchStats');
+    const next = LH.recordSearch(searchStats, key, { found, kept: got.added || 0, opened: got.opened || 0 }, now());
+    Object.assign(next[key], { niche, keyword: q.keyword, area: q.area });
+    await store.set({ searchStats: next });
+  });
+}
+/** A kind's search terms: its own, mixed with the ones learned from Google's categories and your own Maps searches. */
+async function termsFor(preset, keywords) {
+  const { categorySeen = {}, myTerms = {} } = await store.get(['categorySeen', 'myTerms']);
+  const extra = [...(myTerms[preset.name] || []), ...LH.learnedTerms(categorySeen[preset.name], preset)];
+  const out = [];
+  for (let i = 0; i < Math.max(keywords.length, extra.length); i++) {
+    if (keywords[i]) out.push(keywords[i]);
+    if (extra[i]) out.push(extra[i]);
+  }
+  return [...new Set(out.map((k) => String(k).toLowerCase()))];
+}
+/** Today's searches for a kind of business: { all, left (in order, at most cap), waiting, nextAt }. */
+async function presetQueue(preset, keywords, areas, sources, mode = 'email', cap = 200, at = null) {
+  const stats = await searchMemory();
+  const terms = await termsFor(preset, keywords);
+  const cands = buildQueue(terms.flatMap((keyword) => areas.map((area) => ({ keyword, area, niche: preset.name, at }))), sources).map((x) => ({ ...x, key: memKey(doneKey(x), bucket(preset.name, mode)) }));
+  const plan = LH.planSearches(cands, stats, now(), { cap });
+  return { all: cands.length, left: plan.list, ready: plan.ready, waiting: plan.waiting, nextAt: plan.nextAt };
 }
 /* "All types": area by area, the main keyword of every preset, then their second keyword. Each search is
    remembered under its own preset, so running that preset later carries on from here. */
 const ALL_TYPES = 'All types';
-async function mixQueue(presets, settings, sources, mode = 'email') {
-  const { searchDone = {} } = await store.get('searchDone');
+async function mixQueue(presets, settings, sources, mode = 'email', cap = 200) {
+  const stats = await searchMemory();
   const areas = LH.presetAreas(null, settings);
   const pairs = [];
   for (let round = 0; round < 2; round++)
     for (const area of areas)
       for (const p of presets) if (p.keywords[round]) pairs.push({ keyword: p.keywords[round], area, niche: p.name });
-  const all = buildQueue(pairs, sources);
-  return { all: all.length, left: all.filter((x) => !(searchDone[bucket(x.niche, mode)] || {})[doneKey(x)]) };
+  const cands = buildQueue(pairs, sources).map((x) => ({ ...x, key: memKey(doneKey(x), bucket(x.niche, mode)) }));
+  const plan = LH.planSearches(cands, stats, now(), { cap });
+  return { all: cands.length, left: plan.list, ready: plan.ready, waiting: plan.waiting, nextAt: plan.nextAt };
 }
+const dayText = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+/** Every search ran recently: when they come back, and how to search more today. */
+const allRanText = (name, q) =>
+  `Every ${name} search ran recently. ${q.nextAt ? `The ones that brought leads come back from ${dayText(q.nextAt)}. ` : ''}To search more today, add areas, pick another kind of business, or press Scan this map on Google Maps.`;
 const modeOf = (cfg) => (cfg && cfg.mode === 'contact' ? 'contact' : 'email');
 const sourcesOf = (cfg) => {
   const allowed = MODE_SOURCES[modeOf(cfg)];
@@ -631,30 +703,66 @@ async function autoAdlib(settings, country, mode = 'email') {
   }
 }
 
+/** "interior design companies in Business Bay": the kind of business it is (a new one when none fits) and where. */
+async function targetConfig(cfg, settings) {
+  const presets = LH.presetsFor(settings);
+  const t = LH.parseTarget(cfg.target, presets, LH.presetAreas(null, settings));
+  if (!t || !t.what) throw new Error('Type who you want, like "interior designers in Business Bay".');
+  let preset = t.preset;
+  if (!preset) {
+    // Nothing like it yet: it becomes a kind of business of its own (Settings > Kinds of business), searched everywhere.
+    const name = t.what.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 80);
+    preset = LH.cleanPreset({ name, keywords: [t.what], areas: [] });
+    const stored = (await store.get('settings')).settings || {};
+    await store.set({ settings: { ...stored, niches: [...(Array.isArray(stored.niches) ? stored.niches : []), preset] } });
+  }
+  await addMyTerm(preset.name, t.what);
+  return { ...cfg, niche: preset.name, keywords: [...new Set([t.what, ...preset.keywords])], areas: t.where ? [t.where] : cfg.areas, targetText: cfg.target };
+}
+/** Your own words for a kind of business (a Maps search you ran, a target you typed): searched, and they count as related. */
+async function addMyTerm(niche, term) {
+  const k = String(term || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!niche || !k || k.length > 60) return;
+  await locked(async () => {
+    const { myTerms = {} } = await store.get('myTerms');
+    const list = myTerms[niche] || [];
+    if (!list.includes(k)) myTerms[niche] = [k, ...list].slice(0, 40);
+    await store.set({ myTerms });
+  });
+}
+
 async function startFinder(cfg) {
-  const settings = await getSettings();
+  let settings = await getSettings();
+  if (cfg.target) {
+    cfg = await targetConfig(cfg, settings);
+    settings = await getSettings(); // it may have added a kind of business
+  }
   const presets = LH.presetsFor(settings);
   const mix = cfg.niche === ALL_TYPES;
   const preset = presets.find((n) => n.name === cfg.niche) || presets[0];
+  const cap = Math.max(1, Math.min(2000, Math.round(Number(cfg.cap)) || 200));
+  // Scan this map: the part of Google Maps on your screen instead of a list of areas, Maps searches only.
+  const at = cfg.viewport && Number.isFinite(cfg.viewport.lat) ? { lat: cfg.viewport.lat, lng: cfg.viewport.lng, zoom: Math.max(10, Math.min(19, Math.round(cfg.viewport.zoom) || 14)) } : null;
+  if (at) cfg = { ...cfg, sources: ['maps'] };
   let queue;
   const sources = sourcesOf(cfg);
-  if (mix) queue = await mixQueue(presets, settings, sources, modeOf(cfg));
+  if (mix) queue = await mixQueue(presets, settings, sources, modeOf(cfg), cap);
   else {
     const keywords = LH.parseKeywords(cfg.keywords && cfg.keywords.length ? cfg.keywords : preset.keywords);
     if (!keywords.length) throw new Error('Pick a preset or add keywords.');
-    queue = await presetQueue(preset, keywords, cfg.areas && cfg.areas.length ? LH.parseLines(cfg.areas).slice(0, 300) : LH.presetAreas(preset, settings), sources, modeOf(cfg));
+    const areas = at ? [LH.viewportName(at, cfg.areaLabel)] : cfg.areas && cfg.areas.length ? LH.parseLines(cfg.areas).slice(0, 300) : LH.presetAreas(preset, settings);
+    queue = await presetQueue(preset, keywords, areas, sources, modeOf(cfg), cap, at);
   }
   const { all, left } = queue;
   const adlib = sources.includes('adlib');
   const searching = sources.some((x) => x !== 'adlib');
   if (searching && !all) throw new Error('No areas to search. Add some in Settings.');
-  if (searching && !left.length && !adlib) throw new Error(`Every search of ${mix ? ALL_TYPES : preset.name} has been run. Press Start over to run them again.`);
+  if (searching && !left.length && !adlib) throw new Error(allRanText(mix ? ALL_TYPES : preset.name, queue));
   const adlibStarted = adlib ? await autoAdlib(settings, settings.country, modeOf(cfg)) : false;
   if (!searching || !left.length) {
     if (adlibStarted) return { mapsQ: [], adlib: true, mode: modeOf(cfg) };
-    throw new Error(searching ? `Every search of ${mix ? ALL_TYPES : preset.name} has been run. Press Start over to run them again.` : `The Ad Library was searched less than ${settings.adlibEveryHours} hours ago. Tick another place to search.`);
+    throw new Error(searching ? allRanText(mix ? ALL_TYPES : preset.name, queue) : `The Ad Library was searched less than ${settings.adlibEveryHours} hours ago. Tick another place to search.`);
   }
-  const cap = Math.max(1, Math.min(2000, Math.round(Number(cfg.cap)) || 200));
   const finder = {
     id: `f${now().toString(36)}`,
     status: 'running',
@@ -665,6 +773,8 @@ async function startFinder(cfg) {
     city: LH.cityOf(left[0].city || left[0].area, settings.adsCity || 'Dubai'),
     country: 'AE',
     cap,
+    asked: cfg.targetText || '',
+    at,
     mapsQ: left.slice(0, cap),
     mapsI: 0,
     mapsDone: false,
@@ -689,7 +799,9 @@ async function resetPreset(name, mode = 'email') {
     const { searchDone = {} } = await store.get('searchDone');
     if (name === ALL_TYPES) for (const k of Object.keys(searchDone)) if (k.endsWith('#contact') === (mode === 'contact')) delete searchDone[k];
     if (name !== ALL_TYPES) delete searchDone[bucket(name, mode)];
-    await store.set({ searchDone });
+    const { searchStats = {} } = await store.get('searchStats');
+    for (const [k, st] of Object.entries(searchStats)) if (k.startsWith('wa:') === (mode === 'contact') && (name === ALL_TYPES || st.niche === name)) delete searchStats[k];
+    await store.set({ searchDone, searchStats });
   });
 }
 
@@ -747,9 +859,10 @@ async function runMaps(fid) {
         }
         const results = await engineSearch(engine, q.q, q.start || 0);
         items = LH.googleItems(results, q.kind || q.src, f.country);
-      } else items = await mapsBrowserSearch(q.q);
-      await ingestProspects(items, ctx);
+      } else items = await mapsBrowserSearch(q.q, q.at);
+      const got = await ingestProspects(items, ctx);
       await markSearchDone(bucket(niche, f.mode), q);
+      await rememberSearch(q, niche, f.mode, (items || []).length, got);
       await patchFinder(fid, (x) => ({ mapsI: x.mapsI + 1 }));
       await sleep(jitter(2500, 5000)); // one search at a time, a human pace between them
     } catch (e) {
@@ -790,7 +903,7 @@ async function mapsTab() {
   await store.set({ mapsTabId: t.id });
   return t.id;
 }
-async function mapsBrowserSearch(query) {
+async function mapsBrowserSearch(query, at = null) {
   let res;
   // A tab that never answers (it crashed, or loaded too slowly) is tried once more before the search is skipped.
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -799,7 +912,8 @@ async function mapsBrowserSearch(query) {
       const timer = setTimeout(() => resolve({ timeout: true, items: [] }), 45000);
       pendingMaps = { tabId, query, resolve: (r) => (clearTimeout(timer), resolve(r)) };
       // hl=en keeps labels in English even when the Google account is set to Arabic.
-      chrome.tabs.update(tabId, { url: `https://www.google.com/maps/search/${encodeURIComponent(query)}/?hl=en&lh=${attempt}` }).catch(() => resolve({ timeout: true, items: [] }));
+      const url = at ? `${LH.mapsSearchUrl(query, at)}&lh=${attempt}` : `https://www.google.com/maps/search/${encodeURIComponent(query)}/?hl=en&lh=${attempt}`;
+      chrome.tabs.update(tabId, { url }).catch(() => resolve({ timeout: true, items: [] }));
     });
     pendingMaps = null;
     if (!res.timeout) break;
@@ -1058,17 +1172,77 @@ Object.assign(handlers, {
   'finder:progress': async (msg) => {
     const settings = await getSettings();
     const sources = sourcesOf(msg);
-    const out = {};
     const presets = LH.presetsFor(settings);
-    for (const p of presets) {
-      const { all, left } = await presetQueue(p, p.keywords, LH.presetAreas(p, settings), sources, modeOf(msg));
-      out[p.name] = { total: all, done: all - left.length };
-    }
-    const mix = await mixQueue(presets, settings, sources, modeOf(msg));
-    out[ALL_TYPES] = { total: mix.all, done: mix.all - mix.left.length };
-    return { progress: out };
+    const name = String(msg.preset || '');
+    const p = presets.find((x) => x.name === name);
+    const q = name === ALL_TYPES ? await mixQueue(presets, settings, sources, modeOf(msg), 100000) : p ? await presetQueue(p, p.keywords, LH.presetAreas(p, settings), sources, modeOf(msg), 100000) : null;
+    if (!q) return { progress: {} };
+    const { searchStats = {} } = await store.get('searchStats');
+    const wa = modeOf(msg) === 'contact';
+    const best = LH.bestSearches(Object.fromEntries(Object.entries(searchStats).filter(([k, st]) => k.startsWith('wa:') === wa && (name === ALL_TYPES || st.niche === name))), 3);
+    return { progress: { [name]: { total: q.all, ready: q.ready, waiting: q.waiting, nextAt: q.nextAt, best } } };
   },
   'maps:hello': async (msg, sender) => ({ search: pendingMaps && sender.tab && sender.tab.id === pendingMaps.tabId ? pendingMaps.query : null }),
+  /* The panel on your own Google Maps tabs. It only reads the page you are looking at (and scrolls its list when you
+     press Read the whole list): no clicks on Google's buttons, nothing sent to anyone. */
+  'maps:panel': async (msg, sender) => {
+    const settings = await getSettings();
+    const { myTerms = {}, related = {}, mapsPanel = {} } = await store.get(['myTerms', 'related', 'mapsPanel']);
+    const { mapsTabId } = await store.get('mapsTabId');
+    if (sender && sender.tab && sender.tab.id === mapsTabId) return { off: true }; // Lead Hunter's own search tab
+    const presets = LH.presetsFor(settings).map((p) => ({ name: p.name, keywords: [...p.keywords, ...(myTerms[p.name] || [])], exclude: p.exclude, minReviews: p.minReviews, maxReviews: p.maxReviews }));
+    return { presets, areas: LH.presetAreas(null, settings), related, relatedOnly: settings.relatedOnly !== false, newDays: settings.newDays, mode: mapsPanel.mode || 'email', niche: mapsPanel.niche || '', open: mapsPanel.open !== false, autoSave: !!mapsPanel.autoSave };
+  },
+  'maps:panel-state': async (msg) => {
+    const { mapsPanel = {} } = await store.get('mapsPanel');
+    const next = { ...mapsPanel };
+    for (const k of ['mode', 'niche', 'open', 'autoSave']) if (k in msg) next[k] = msg[k];
+    await store.set({ mapsPanel: next });
+    return { ok: true };
+  },
+  /** Which of these Maps listings are already in Lead Hunter. */
+  'maps:known': async (msg) => {
+    const { prospectIndex = {} } = await store.get('prospectIndex');
+    return { known: (msg.placeIds || []).filter((id) => prospectIndex[`m:${id}`]) };
+  },
+  /** Save what you are looking at on Google Maps. The words you searched become search terms for that kind. */
+  'maps:capture': async (msg) => {
+    const settings = await getSettings();
+    const presets = LH.presetsFor(settings);
+    const preset = presets.find((p) => p.name === msg.niche);
+    if (!preset) return { error: 'Pick the kind of business first.' };
+    const t = msg.query ? LH.parseTarget(msg.query, presets, LH.presetAreas(null, settings)) : null;
+    const area = String(msg.area || (t && t.where) || '').slice(0, 80);
+    const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 200);
+    const got = await ingestProspects(items, { capture: true, niche: preset.name, keyword: (t && t.what) || preset.keywords[0] || '', area, country: settings.country, mode: modeOf(msg) });
+    if (t && t.what && got.added && !preset.keywords.includes(t.what) && t.preset && t.preset.name === preset.name) await addMyTerm(preset.name, t.what);
+    return { added: got.added, contacted: got.contacted, unrelated: got.unrelated, unrelatedCats: got.unrelatedCats, skipped: got.skipped, known: items.length - got.added - got.contacted - got.unrelated - got.skipped };
+  },
+  /** Google stopped your own Maps tab with a check: Lead Hunter stops reading it and tells you. */
+  'maps:blocked': async (msg) => {
+    await alertSource('maps', 'Google Maps showed a check on your tab', String(msg.url || '').slice(0, 300), 'Sort it out in that tab yourself. Lead Hunter has stopped reading it.');
+    return { ok: true };
+  },
+  /** "Car wash" is (or is not) what you hunt when you hunt this kind: the filter learns it. */
+  'related:set': async (msg) => {
+    const niche = String(msg.niche || '');
+    const cat = String(msg.category || '').toLowerCase().trim().slice(0, 80);
+    if (!niche || !cat) return { error: 'Missing the kind or the category.' };
+    await locked(async () => {
+      const { related = {}, finder } = await store.get(['related', 'finder']);
+      const r = (related[niche] = { allow: [], block: [], ...(related[niche] || {}) });
+      r.allow = r.allow.filter((x) => x !== cat);
+      r.block = r.block.filter((x) => x !== cat);
+      (msg.allow ? r.allow : r.block).push(cat);
+      const writes = { related };
+      if (finder && finder.unrelatedCats) {
+        finder.unrelatedCats = Object.fromEntries(Object.entries(finder.unrelatedCats).filter(([c]) => c.toLowerCase() !== cat || ((finder.unrelatedKinds || {})[c] || finder.niche) !== niche));
+        writes.finder = finder;
+      }
+      await store.set(writes);
+    });
+    return { ok: true };
+  },
   'maps:results': async (msg, sender) => {
     if (pendingMaps && sender.tab && sender.tab.id === pendingMaps.tabId) pendingMaps.resolve(msg);
     return { ok: true };

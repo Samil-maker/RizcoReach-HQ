@@ -136,7 +136,7 @@ try {
   // First run opens the dashboard with the welcome panel.
   const dash = await waitFor(async () => ctx.pages().find((p) => p.url().startsWith(dashUrl)), 10000, 'welcome tab');
   await dash.waitForSelector('[data-welcome]:not([hidden])');
-  assert.deepEqual(await dash.$$eval('.tabs [data-view]', (b) => b.map((x) => `${x.dataset.view}${x.dataset.sec ? `:${x.dataset.sec}` : ''}`)), ['leads:email', 'leads:contact', 'settings'], 'Email leads, WhatsApp leads, Settings');
+  assert.deepEqual(await dash.$$eval('.tabs [data-view]', (b) => b.map((x) => `${x.dataset.view}${x.dataset.sec ? `:${x.dataset.sec}` : ''}`)), ['today', 'leads:email', 'leads:contact', 'settings'], 'Today, Email leads, WhatsApp leads, Settings');
   assert.equal(await dash.$$eval('[data-view="intent"], [data-view="find"], [name="verifyKey"], [data-act="bulk-emails"], [name="subreddits"]', (n) => n.length), 0, 'Intent Radar and the email check are gone');
 
   /* ---------------------------------------------------------------- Settings */
@@ -195,7 +195,8 @@ try {
   console.log('Maps run:', JSON.stringify(run1.stats), 'bing:', JSON.stringify(calls.bing));
   assert.equal(run1.mode, 'email');
   assert.deepEqual(run1.sources, ['maps', 'web', 'mail', 'bing', 'ig']);
-  assert.deepEqual([run1.stats.found, run1.stats.kept, run1.stats.duplicate, run1.stats.opened], [17, 14, 3, 4], '10 on Maps, 5 on Google, 2 on Bing; Bloom, Velvet and Glow twice; four say they just opened or open soon');
+  assert.deepEqual([run1.stats.found, run1.stats.kept, run1.stats.duplicate, run1.stats.opened, run1.stats.unrelated], [18, 14, 3, 4, 1], '11 on Maps, 5 on Google, 2 on Bing; Bloom, Velvet and Glow twice; four say they just opened or open soon; a tyre shop is not a salon');
+  assert.deepEqual(run1.unrelatedCats, { 'Tire shop': 1 }, 'what was left out, and as what');
   for (const q of ['ladies salon JLT, Dubai', '"ladies salon" JLT Dubai ("@gmail.com" OR "@hotmail.com" OR "@yahoo.com" OR "@outlook.com")']) assert.ok(calls.bing.includes(q), `Bing: ${q}`);
   assert.ok(calls.google.includes('site:facebook.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@yahoo.com" OR "@outlook.com")'), 'Facebook pages that show an email');
   for (const q of ['ladies salon JLT, Dubai', 'ladies salon Al Quoz, Dubai', 'site:instagram.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@outlook.com" OR "@yahoo.com" OR "email")', 'site:instagram.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@outlook.com" OR "@yahoo.com" OR "email") #10']) assert.ok(calls.google.includes(q), q);
@@ -480,6 +481,76 @@ try {
   // Their email's domain is a real, working website nobody had listed: so they are not a lead for a website.
   assert.deepEqual([cafe.website, cafe.websiteSource, (await verdict('New Cafe DXB')).why], ['https://newcafedxb.example/', 'email', 'They have a good website']);
   assert.ok(calls.ig.some((f) => /business_discovery\.username\(newcafe\.dxb\)\{.*biography.*media\.limit\(12\)\{caption,timestamp,permalink\}/.test(f)), 'the official API, with posts');
+
+  /* ------------------------------------------- your own Google Maps tab: the panel */
+  // You search Maps yourself. The panel reads the list, guesses the kind of business from your words, marks each
+  // listing, and saves the ones worth having in one click.
+  const mine = await ctx.newPage();
+  await mine.goto('https://www.google.com/maps/search/ladies%20salon%20in%20Al%20Barsha/@25.11,55.2,15z?hl=en');
+  const panel = mine.locator('[data-lead-hunter="panel"]');
+  await panel.locator('.big').waitFor({ timeout: 20000 });
+  await mine.waitForFunction(() => /^2 to save/.test(document.querySelector('[data-lead-hunter]').shadowRoot.querySelector('.in > div:nth-of-type(2)')?.textContent || ''), null, { timeout: 15000 }).catch(async (e) => {
+    console.log('panel:', await panel.locator('.in').textContent());
+    throw e;
+  });
+  assert.equal(await panel.locator('select[data-a="niche"]').inputValue(), 'Salons', 'the kind of business from what you searched');
+  const badge = (n) => mine.locator(`[aria-label="${n}"][role="article"] [data-lh-badge]`).textContent();
+  assert.equal(await badge('Old Town Salon'), 'In Lead Hunter');
+  assert.equal(await badge('Al Quoz Tyre Centre'), 'Not Salons');
+  assert.equal(await badge('Lily Nails Lounge'), 'Just openedNo website');
+  assert.match(await panel.locator('.in').textContent(), /1 already in Lead Hunter.*Not Salons, so left out:Tire shop \(1\)/s);
+  await panel.locator('[data-a="save"]').click();
+  await panel.locator('.note', { hasText: 'Saved: 2 new' }).waitFor({ timeout: 15000 });
+  for (const n of ['Lily Nails Lounge', 'Nova Hair Studio']) assert.deepEqual((await byName(n)).foundFor, ['email'], `${n} saved for email`);
+  assert.equal((await byName('Lily Nails Lounge')).niche, 'Salons');
+  assert.match(await badge('Nova Hair Studio'), /^In Lead Hunter$/);
+  // A tyre shop is a salon? You decide: the filter remembers.
+  await panel.locator('[data-allow="Tire shop"]').click();
+  await mine.waitForFunction(() => /^1 to save/.test(document.querySelector('[data-lead-hunter]').shadowRoot.querySelector('.in > div:nth-of-type(2)')?.textContent || ''));
+  assert.deepEqual((await storage('related')).related.Salons.allow, ['tire shop']);
+  await sw.evaluate(() => handlers['related:set']({ niche: 'Salons', category: 'Tire shop', allow: false }));
+  assert.deepEqual([(await storage('related')).related.Salons.allow, (await storage('related')).related.Salons.block], [[], ['tire shop']]);
+  // Scan this map: every Salons search term, inside the map you see, in Lead Hunter's own tab.
+  const mapsBefore = calls.maps.length;
+  await panel.locator('[data-a="scan"]').click();
+  await panel.locator('.note', { hasText: 'Scanning this map for Salons' }).waitFor({ timeout: 15000 });
+  const scan = (await storage('finder')).finder;
+  assert.deepEqual([scan.niche, scan.sources, scan.mapsQ[0].at, scan.mapsQ[0].q, scan.mapsQ[0].area], ['Salons', ['maps'], { lat: 25.11, lng: 55.2, zoom: 15 }, 'ladies salon', 'Al Barsha']);
+  await waitFor(async () => calls.maps.length > mapsBefore, 30000, 'the first map search');
+  assert.equal(calls.maps[mapsBefore], 'ladies salon', 'the search term alone, at the map you see');
+  await sw.evaluate(() => handlers['finder:stop']({}));
+  // Google shows a check on your tab: the panel stops and tells you. Nothing tries to get past it.
+  await mine.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<div>Our systems have detected unusual traffic from your computer network</div>'));
+  await panel.locator('.warn').waitFor({ timeout: 10000 });
+  await waitFor(async () => ((await storage('alerts')).alerts || {}).maps, 10000, 'Maps alert from your tab');
+  await sw.evaluate(() => clearAlert('maps'));
+  await mine.close();
+
+  /* ---------------------------------------------------------- Today */
+  await dash.bringToFront();
+  await dash.click('.tabs [data-view="today"]');
+  await dash.waitForSelector('[data-today-goal] .goal');
+  assert.match(await dash.textContent('[data-today-goal]'), /^\s*\d+of 50 new leads today/);
+  assert.ok((await dash.$$('[data-today-best] .best')).length >= 5, 'the best new leads, with why');
+  assert.match(await dash.textContent('[data-today-searches]'), /"ladies salon" in JLT, Dubai\d/, 'the searches that brought leads');
+  assert.equal((await dash.textContent('[data-today-searches]')).split('"ladies salon" in JLT, Dubai').length, 2, 'one row, whatever it was searched on');
+  // A saved view: the ones already running ads, in the leads table.
+  await dash.click('[data-today-views] [data-v="ads"]');
+  await dash.waitForSelector('[data-view-panel="leads"]:not([hidden]) [data-rows] tr');
+  assert.ok((await dash.$$eval('[data-rows] tr', (r) => r.map((x) => x.textContent).join('|'))).includes('Glow Salon'));
+  assert.match(await dash.textContent('[data-count]'), /Only running ads/);
+  await dash.click('[data-act="clear-view-filter"]');
+  // Who you want, in plain words: a kind of business nobody set up becomes one of its own, searched there.
+  await dash.click('.tabs [data-view="today"]');
+  await dash.fill('[data-target-form] [name="target"]', 'calligraphy artists in JLT');
+  await dash.click('[data-target-form] button[type="submit"]');
+  await waitFor(async () => ((await storage('finder')).finder || {}).niche === 'Calligraphy Artists', 15000, 'target hunt');
+  const tgt = (await storage('finder')).finder;
+  assert.deepEqual([tgt.asked, tgt.mapsQ[0].q, tgt.mapsQ[0].src], ['calligraphy artists in JLT', 'calligraphy artists JLT, Dubai', 'maps']);
+  assert.ok((await storage('settings')).settings.niches.some((n) => n.name === 'Calligraphy Artists'), 'a new kind of business in Settings');
+  assert.deepEqual((await storage('myTerms')).myTerms['Calligraphy Artists'], ['calligraphy artists']);
+  await sw.evaluate(() => handlers['finder:stop']({}));
+  if (SHOTS) await dash.screenshot({ path: `${SHOTS}/6-today.png`, fullPage: true });
 
   /* ---------------------------------------------------------- the popup */
   const popup = await ctx.newPage();
