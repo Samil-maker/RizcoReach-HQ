@@ -195,7 +195,8 @@ try {
   console.log('Maps run:', JSON.stringify(run1.stats), 'bing:', JSON.stringify(calls.bing));
   assert.equal(run1.mode, 'email');
   assert.deepEqual(run1.sources, ['maps', 'web', 'mail', 'bing', 'ig']);
-  assert.deepEqual([run1.stats.found, run1.stats.kept, run1.stats.duplicate, run1.stats.opened], [17, 14, 3, 4], '10 on Maps, 5 on Google, 2 on Bing; Bloom, Velvet and Glow twice; four say they just opened or open soon');
+  assert.deepEqual([run1.stats.found, run1.stats.kept, run1.stats.duplicate, run1.stats.opened, run1.stats.unrelated], [18, 14, 3, 4, 1], '11 on Maps, 5 on Google, 2 on Bing; Bloom, Velvet and Glow twice; four say they just opened or open soon; a tyre shop is not a salon');
+  assert.deepEqual(run1.unrelatedCats, { 'Tire shop': 1 }, 'what was left out, and as what');
   for (const q of ['ladies salon JLT, Dubai', '"ladies salon" JLT Dubai ("@gmail.com" OR "@hotmail.com" OR "@yahoo.com" OR "@outlook.com")']) assert.ok(calls.bing.includes(q), `Bing: ${q}`);
   assert.ok(calls.google.includes('site:facebook.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@yahoo.com" OR "@outlook.com")'), 'Facebook pages that show an email');
   for (const q of ['ladies salon JLT, Dubai', 'ladies salon Al Quoz, Dubai', 'site:instagram.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@outlook.com" OR "@yahoo.com" OR "email")', 'site:instagram.com "ladies salon" "Dubai" ("@gmail.com" OR "@hotmail.com" OR "@outlook.com" OR "@yahoo.com" OR "email") #10']) assert.ok(calls.google.includes(q), q);
