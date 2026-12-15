@@ -16,7 +16,7 @@
   const stem = (w) =>
     w
       .replace(/ies$/, 'y')
-      .replace(/(ers|er|ing|ings|ists|ist|ions|ion|s)$/, '')
+      .replace(/(ers|er|ings|ing|ions|ion|s)$/, '')
       .replace(/(.)\1$/, '$1');
   /** The meaningful words of a phrase, stemmed. */
   LH.words = (s) =>
@@ -70,7 +70,7 @@
   /**
    * "interior design companies in Business Bay" -> { what: 'interior design', where: 'Business Bay, Dubai', preset }.
    * where is matched to an area you search (the typed words when none matches); preset is the kind of business whose
-   * name and search terms share the most words with what.
+   * search terms use every word of what (null when none does: it becomes a kind of its own).
    */
   LH.parseTarget = (text, presets = [], areas = []) => {
     const t = String(text || '').replace(/\s+/g, ' ').trim();
@@ -90,8 +90,13 @@
     for (const p of presets) {
       if (ANY_KIND.test(p.name || '')) continue; // "New openings" lists every kind of business: never the best match
       const kw = LH.kindWords(p);
-      const n = [...want].filter((x) => kw.has(x)).length;
-      if (n > best) (best = n), (preset = p);
+      // Every word must be one this kind uses ("calligraphy artists" is not Salons for "makeup artist"). Then one search
+      // term with all of them, and the kind's own name, decide between kinds.
+      if (!want.size || ![...want].every((x) => kw.has(x))) continue;
+      const phrase = (p.keywords || []).some((k) => [...want].every((x) => LH.words(k).has(x)));
+      const named = [...LH.words(p.name || '')].some((x) => want.has(x));
+      const score = 1 + (phrase ? 2 : 0) + (named ? 1 : 0);
+      if (score > best) (best = score), (preset = p);
     }
     return { what: what.toLowerCase(), where, preset };
   };
@@ -188,14 +193,26 @@
     st.last = now;
     return { ...(stats || {}), [key]: st };
   };
-  /** The searches that brought the most new leads, for the Today screen: [{ keyword, area, kept, runs }]. */
-  LH.bestSearches = (stats, max = 8) =>
-    Object.entries(stats || {})
-      .filter(([, st]) => st.kept)
-      .map(([key, st]) => {
-        const [kw, area] = key.split('|');
-        return { keyword: kw.replace(/^([a-z]+:)+/, ''), area: (area || '').replace(/#\d+$/, ''), kept: st.kept, runs: st.runs, perRun: st.kept / st.runs };
-      })
+  /** The searches that brought the most new leads, for the Today screen: [{ keyword, area, kept, runs, perRun }]. One
+      row per search term and area, whatever it was searched on (Maps, Google, Bing): their leads add up. */
+  LH.bestSearches = (stats, max = 8) => {
+    const rows = new Map();
+    for (const [key, st] of Object.entries(stats || {})) {
+      if (!st || !st.kept) continue;
+      const [kw, area] = key.split('|');
+      const keyword = kw.replace(/^([a-z]+:)+/, '');
+      const place = (area || '').replace(/#\d+$/, '');
+      const id = `${keyword}|${place}`;
+      const row = rows.get(id) || { keyword: st.keyword || keyword, area: st.area || place, kept: 0, runs: 0 };
+      if (st.area) row.area = st.area; // as you typed it, not the lower case key
+      if (st.keyword) row.keyword = st.keyword;
+      row.kept += st.kept;
+      row.runs = Math.max(row.runs, st.runs || 1);
+      rows.set(id, row);
+    }
+    return [...rows.values()]
+      .map((r) => ({ ...r, perRun: r.kept / r.runs }))
       .sort((a, b) => b.perRun - a.perRun || b.kept - a.kept)
       .slice(0, max);
+  };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

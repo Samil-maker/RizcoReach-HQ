@@ -17,7 +17,7 @@ own say. **Strict** (Settings > Who fits) brings back the old rule: only new bus
 
 ## Install (2 minutes)
 
-1. Unzip `lead-hunter-extension-4.2.0.zip` (or download this repo and use the `lead-hunter` folder).
+1. Unzip `lead-hunter-extension-4.3.0.zip` (or download this repo and use the `lead-hunter` folder).
 2. In Chrome, open `chrome://extensions`.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and choose the folder.
@@ -26,12 +26,61 @@ own say. **Strict** (Settings > Who fits) brings back the old rule: only new bus
 To update: remove the old one (your leads stay only if you keep the same folder, so download a backup first in
 Settings > Your data), or replace the folder's files and press the reload icon on the Lead Hunter card.
 
+## Today (the first tab)
+
+- **Your daily goal**: new leads found today against your goal (50 by default, Settings > Who fits), how many fit,
+  and how many are ready to email or WhatsApp, with the next step.
+- **Who do you want today?** Type it in plain words, like `interior design companies in Business Bay`, and press
+  **Hunt**. Lead Hunter picks the kind of business. If none fits, it makes a new kind of its own in Settings. Then
+  it searches there, best searches first.
+- **Hunt on Google Maps yourself** opens Maps (see below).
+- **Best new leads**: the best of today (or of this week), by score, each with why it is worth it.
+- **Saved views**: Best today, Just opened, No website, Running ads, Ready to email, Ready to WhatsApp.
+- **Searches that bring leads**: the search terms and areas that brought the most new businesses.
+- **Left out as not what you hunt**: what the last search left out, with a button to allow a category.
+
+## Hunt on your own Google Maps tab
+
+Open Google Maps, search for who you want, and move the map where you want them. A **Lead Hunter** panel shows on
+the map. It reads the list as you scroll and marks every business:
+
+- **No website**, **Just opened**, **Instagram only**: worth saving.
+- **In Lead Hunter**: you already have it.
+- **Not Salons** (or whatever you hunt): Google calls it something else.
+
+**Save** keeps the ones worth having in one click. **Save as I scroll** does it as you go. **Read the whole list**
+scrolls to the end for you. **Scan this map** runs every search term of that kind inside the map you see, in Lead
+Hunter's own tab. The kind of business is guessed from what you searched, and your search words become search
+terms for that kind. The panel only reads the page: it never clicks Google's buttons. If Google shows a check or
+captcha, it stops and alerts you. Sort that out yourself.
+
+## Searches that learn
+
+Every search remembers what it found and how many new, related businesses it brought:
+
+- Searches that brought leads come back every **14 days**, because new businesses open every week.
+- Every run also tests searches it has never tried. New search terms come from Google's own categories of the
+  businesses you kept, and from your own Maps searches and targets.
+- Searches that brought nothing three times wait **60 days**.
+
+So a run never "runs out", and it gets better the more you use it. **Forget them** (under the kinds of business)
+wipes a kind's memory. The email tab and the WhatsApp tab each keep their own memory.
+
+**Only the kind you hunt.** A business is kept only when its Google category is the kind you hunt. A tyre shop on a
+salon search is left out and counted. Allow a category from Today or from the Maps panel, and the filter remembers
+it. Turn the filter off in Settings > Who fits.
+
+**The score** (0 to 100, hover it for the parts):
+
+- Points for: just opened, website down, parked or weak, no website, an email, WhatsApp and Instagram.
+- Points for 5 to 200 Google reviews (real customers already) and for already running ads.
+- A big chain with over 1000 reviews loses points.
+
 ## Find (at the top of each tab)
 
 Pick a kind of business, or **All types** (every kind, area by area), tick where to search, and press **Find**.
-Each search runs in a background tab at a human pace. Each kind remembers which searches have run, so the next run
-carries on from there (**Start over** resets it); the email tab and the WhatsApp tab each keep their own list, and
-what each tab's Find finds shows only in that tab (leads from before 4.1 show in the email tab only). 50 kinds are built in, each with about 100 search terms (salons,
+Each search runs in a background tab at a human pace, best searches first (see Searches that learn). What each
+tab's Find finds shows only in that tab (leads from before 4.1 show in the email tab only). 50 kinds are built in, each with about 100 search terms (salons,
 restaurants, cafes, catering, clinics, gyms, garages, interiors, home maintenance, contracting, trading companies,
 spare parts, MEP and AC, logistics, workshops, shops, schools, events and more; no spas, massage or groceries), and
 230 areas across every emirate: Dubai, Sharjah, Abu Dhabi, Ajman, Al Ain, Ras Al Khaimah, Umm Al Quwain, Fujairah

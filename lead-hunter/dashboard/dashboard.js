@@ -38,10 +38,12 @@ const S = {
   findPreset: ALL_TYPES,
   coldInclude: false, // Include already exported
   section: 'email', // email: leads for the cold email file · contact: leads for WhatsApp and Instagram
-  filters: { q: '', show: 'ready', status: '', niche: '', source: '', sort: 'score', exported: false, contactedBefore: false, hunt: '' },
+  filters: { q: '', show: 'ready', status: '', niche: '', source: '', sort: 'score', exported: false, contactedBefore: false, hunt: '', since: 0, ads: false },
   alerts: {}, // sources paused by a login wall, checkpoint or block: { maps: { at, text, url, hint } }
   problems: {}, // the last problems per source, newest first
   history: {}, // contacted memory
+  searchStats: {}, // what each search brought, for Today
+  related: {}, // categories you allowed or left out, per kind of business
 };
 
 /* ------------------------------------------------------------------ data */
@@ -62,6 +64,8 @@ async function load() {
   S.history = all.contactHistory || {};
   S.alerts = all.alerts || {};
   S.problems = all.problems || {};
+  S.searchStats = all.searchStats || {};
+  S.related = all.related || {};
 }
 
 let renderTimer = 0;
@@ -88,6 +92,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
     } else if (plain[k]) S[plain[k]] = newValue || null;
     else if (lists[k]) S[lists[k]] = newValue || [];
     else if (k === 'alerts') S.alerts = newValue || {};
+    else if (k === 'searchStats') S.searchStats = newValue || {};
+    else if (k === 'related') S.related = newValue || {};
     else if (k === 'problems') {
       S.problems = newValue || {};
       renderProblems();
@@ -108,6 +114,7 @@ const foundOn = (l) => (l.kind === 'prospect' ? LH.coldEmailSource(l) : 'Ad Libr
 const SECTION_SHOWS = {
   email: [
     ['ready', 'Has an email'],
+    ['fits', 'Everything that fits'],
     ['new', 'Just opened'],
     ['site', 'Website down or parked'],
     ['weak', 'Weak website'],
@@ -118,6 +125,7 @@ const SECTION_SHOWS = {
   ],
   contact: [
     ['reach', 'Has WhatsApp or phone'],
+    ['fits', 'Everything that fits'],
     ['ig', 'With an Instagram'],
     ['noig', 'No Instagram found yet'],
     ['new', 'Just opened'],
@@ -151,6 +159,8 @@ function filtered({ withExported = false, show = null } = {}) {
   const rows = [];
   for (const l of S.leads.values()) {
     if (f.hunt && !(l.hunts || []).includes(f.hunt)) continue;
+    if (f.since && (l.createdAt || 0) < f.since) continue;
+    if (f.ads && (l.adsCheck || {}).state !== 'running') continue;
     if (f.status === '' && ['skip', 'lost'].includes(l.status)) continue;
     if (f.status && f.status !== 'all' && l.status !== f.status) continue;
     if (!f.exported && !withExported && exportedIn(l, S.section) && f.show !== 'all') continue;
@@ -209,7 +219,7 @@ const avatar = (l) =>
     ? `<img class="av" src="${esc(safeHref(l.avatar))}" alt="" loading="lazy" referrerpolicy="no-referrer" data-initials="${esc(initials(l.pageName))}" />`
     : `<span class="av">${esc(initials(l.pageName))}</span>`;
 const statusOptions = (cur) => LH.STATUSES.map((s) => `<option value="${s.id}" ${s.id === cur ? 'selected' : ''}>${esc(s.label)}</option>`).join('');
-const scoreBadge = (fs) => `<span class="heat ${LH.fitClass(fs.score)}" title="${esc(`${fs.score}/100: ${fs.parts.map((x) => `${x.label} +${x.points}`).join(', ') || 'nothing yet'}`)}">${fs.score}</span>`;
+const scoreBadge = (fs) => `<span class="heat ${LH.fitClass(fs.score)}" title="${esc(`${fs.score}/100: ${fs.parts.map((x) => `${x.label} ${x.points > 0 ? '+' : ''}${x.points}`).join(', ') || 'nothing yet'}`)}">${fs.score}</span>`;
 
 const TAG_CLASS = { 'Contacted before': 'red', 'Just opened': 'green', 'Opening soon': 'green', 'Site down': 'amber', Parked: 'amber', 'Email confirmed': 'green', 'Email failed': 'red', 'Email not confirmed': 'amber', 'Exported for cold email': '' };
 const ROW_TAGS = ['Contacted before', 'Just opened', 'Opening soon', 'Exported for cold email'];
@@ -322,6 +332,7 @@ function runStats(f) {
     st.fewReviews && `${st.fewReviews} with too few reviews`,
     st.manyReviews && `${st.manyReviews} with too many reviews`,
     st.excluded && `${st.excluded} with an exclude word`,
+    st.unrelated && `${st.unrelated} not the kind you hunt`,
   ];
   return `<span class="run-stats m">${parts.filter(Boolean).join(' · ')}</span>`;
 }
@@ -424,7 +435,8 @@ function renderTable() {
   $('[data-count]').innerHTML = S.leads.size
     ? `Showing ${shown.length} of ${rows.length}${rows.length !== S.leads.size ? ` (${S.leads.size} found in all)` : ''}.` +
       (rows.length > shown.length ? ` <button class="btn sm" data-act="more-rows">Show ${Math.min(ROWS_STEP, rows.length - shown.length)} more</button>` : '') +
-      (S.filters.hunt ? ` Only one Ad Library search. <button class="btn sm ghost" data-act="clear-hunt-filter">Show all</button>` : '')
+      (S.filters.hunt ? ` Only one Ad Library search. <button class="btn sm ghost" data-act="clear-hunt-filter">Show all</button>` : '') +
+      (S.filters.since || S.filters.ads ? ` Only ${[S.filters.since && 'found today', S.filters.ads && 'running ads'].filter(Boolean).join(' and ')}. <button class="btn sm ghost" data-act="clear-view-filter">Show all</button>` : '')
     : '';
   const ids = shown.map((r) => r.l.id);
   const all = $('[data-sel-all]');
@@ -448,6 +460,7 @@ function renderAll() {
     renderFilterOptions();
     renderTable();
   }
+  if (S.view === 'today') renderToday();
   if (S.openId) renderDrawer();
 }
 
@@ -846,7 +859,7 @@ async function exportColdEmail(list) {
 }
 
 /* ----------------------------------------------------------------- views */
-const VIEWS = ['leads', 'settings'];
+const VIEWS = ['today', 'leads', 'settings'];
 function setView(v, section) {
   if (section && section !== S.section) {
     S.section = section;
@@ -864,6 +877,7 @@ function setView(v, section) {
   $$('.tabs [data-view]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.view === v && (!b.dataset.sec || b.dataset.sec === S.section))));
   $$('[data-view-panel]').forEach((p) => (p.hidden = p.dataset.viewPanel !== v));
   if (v === 'settings') fillSettings();
+  if (v === 'today') renderToday();
   if (v === 'leads') {
     renderSection();
     renderPresetProgress();
@@ -911,9 +925,10 @@ async function renderPresetProgress() {
   const r = await send({ type: 'finder:progress', sources: findSources(), mode: S.section });
   const p = r && r.progress && r.progress[name];
   if (!p || name !== S.findPreset) return (el.textContent = '');
-  el.innerHTML = p.done
-    ? `${esc(name)}: <b>${p.done}</b> of ${p.total} searches done. The next run carries on from there. <button type="button" class="linkish" data-act="finder-reset">Start over</button>`
-    : `${esc(name)}: ${p.total} searches, none run yet.`;
+  const best = (p.best || [])[0];
+  el.innerHTML = p.waiting
+    ? `${esc(name)}: <b>${p.ready}</b> searches ready today, ${p.waiting} ran recently and wait${p.nextAt ? ` (the first come back ${esc(fmtDay(p.nextAt))})` : ''}. ${best ? `Best so far: "${esc(best.keyword)}" in ${esc(best.area)}, ${best.perRun.toFixed(1)} new leads a run. ` : ''}<button type="button" class="linkish" data-act="finder-reset">Forget them</button>`
+    : `${esc(name)}: ${p.total} searches, none run yet. The ones that bring leads come back every two weeks, new ones are tested every day.`;
 }
 function initFind() {
   const form = $('[data-finder-form]');
@@ -925,7 +940,7 @@ function initFind() {
     const n = e.target.closest('[data-find-preset]');
     if (n) pickPreset(n.dataset.findPreset);
     if (e.target.closest('[data-act="finder-reset"]')) {
-      if (!confirm(`Forget which ${S.findPreset} searches have run? The next run starts from the first one again.`)) return;
+      if (!confirm(`Forget which ${S.findPreset} searches have run and what they brought? The next run starts from the first one again.`)) return;
       await send({ type: 'finder:reset', preset: S.findPreset, mode: S.section });
       renderPresetProgress();
     }
@@ -947,6 +962,90 @@ function initFind() {
   });
 
   $$('[data-countries]').forEach((s) => (s.innerHTML = LH.COUNTRIES.map((c) => `<option value="${c.code}" ${c.code === S.settings.country ? 'selected' : ''}>${esc(c.name)}</option>`).join('')));
+}
+
+/* ----------------------------------------------------------------- Today */
+/* Hormozi: the outcome you want (a goal you can see, met every day), the next step made obvious, the proof (the
+   leads and the searches that work) and volume. Settings stay out of the way. */
+const startOfDay = (t = Date.now()) => new Date(new Date(t).toDateString()).getTime();
+const fmtDay = (t) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const SAVED_VIEWS = [
+  ['best', 'Best today'],
+  ['new', 'Just opened'],
+  ['none', 'No website'],
+  ['ads', 'Running ads'],
+  ['ready', 'Ready to email'],
+  ['reach', 'Ready to WhatsApp'],
+];
+function openSavedView(v) {
+  setView('leads', v === 'reach' ? 'contact' : v === 'ready' ? 'email' : S.section);
+  Object.assign(S.filters, { since: v === 'best' ? startOfDay() : 0, ads: v === 'ads', show: { best: 'fits', ads: 'all' }[v] || v, sort: 'score', hunt: '' });
+  $('[data-f="show"]').value = S.filters.show;
+  $('[data-f="sort"]').value = 'score';
+  renderAll();
+}
+function renderToday() {
+  const now = Date.now();
+  const day = startOfDay(now);
+  const goal = Math.max(1, Number(S.settings.dailyGoal) || 50);
+  const today = [...S.leads.values()].filter((l) => (l.createdAt || 0) >= day);
+  const facts1 = today.map((l) => facts(l, now));
+  const fits = facts1.filter((r) => r.fit.fit);
+  const toEmail = fits.filter((r) => r.mail.email && !r.l.coldEmailExportedAt && foundFor(r.l, 'email')).length;
+  const toWa = fits.filter((r) => (LH.whatsappTarget(r.l) || r.l.phones.length) && !r.l.contactsExportedAt && foundFor(r.l, 'contact')).length;
+  const pct = Math.min(100, Math.round((today.length / goal) * 100));
+  const left = goal - today.length;
+  const run = S.finder && ['running', 'paused'].includes(S.finder.status);
+  $('[data-today-goal]').innerHTML = `
+    <div class="goal"><b>${today.length}</b><span>of ${goal} new leads today</span><span class="muted">${fits.length} fit · ${toEmail} ready to email · ${toWa} ready to WhatsApp</span></div>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${today.length}"><i style="width:${pct}%"></i></div>
+    <p class="hint" style="margin:0">${
+      left <= 0
+        ? `Goal met. ${toEmail ? `Next: <button class="linkish" data-act="today-view" data-v="ready">export the ${toEmail} ready to email</button>.` : 'More is more: every extra lead is another chance at a yes.'}`
+        : run
+          ? `${left} to go. A search is running: new leads show up here as they are found.`
+          : `${left} to go. Type who you want below, or hunt on Google Maps yourself.`
+    }</p>`;
+  // The best of today (else of the last week), with why each is worth it.
+  let pool = fits;
+  let when = 'today';
+  if (pool.length < 5) {
+    pool = [...S.leads.values()].filter((l) => (l.createdAt || 0) >= now - 7 * LH.DAY).map((l) => facts(l, now)).filter((r) => r.fit.fit);
+    when = 'this week';
+  }
+  const best = pool.sort((a, b) => b.fs.score - a.fs.score).slice(0, 8);
+  $('[data-today-best]').innerHTML = best.length
+    ? best
+        .map(
+          (r) => `<div class="best">${scoreBadge(r.fs)}<div class="who"><b>${esc(r.l.pageName || 'Unnamed')}</b><span class="why">${esc([r.niche, r.l.area].filter(Boolean).join(' · '))}${r.fs.parts.length ? ` — ${esc(r.fs.parts.filter((x) => x.points > 0).map((x) => x.label).join(' · '))}` : ''}</span></div><button class="btn sm" data-act="today-open" data-id="${esc(r.l.id)}">Open</button></div>`,
+        )
+        .join('') + `<p class="hint">The best ${best.length} found ${when}, by score.</p>`
+    : '<p class="hint">Nothing new yet. Type who you want above and press Hunt.</p>';
+  $('[data-today-views]').innerHTML = SAVED_VIEWS.map(([v, label]) => `<button type="button" class="chip" data-act="today-view" data-v="${v}">${esc(label)}</button>`).join('');
+  const searches = LH.bestSearches(S.searchStats, 6);
+  $('[data-today-searches]').innerHTML = searches.length
+    ? `<ul class="list-plain">${searches.map((s) => `<li><span>"${esc(s.keyword)}" in ${esc(s.area)}</span><span class="muted">${s.perRun.toFixed(1)} new a run · ${s.runs} run${s.runs === 1 ? '' : 's'}</span></li>`).join('')}</ul><p class="hint">These come back every two weeks. Searches that brought nothing three times wait two months.</p>`
+    : '<p class="hint">After a few searches, the ones that bring the most new leads show here, and run first.</p>';
+  const f = S.finder;
+  const cats = f && f.unrelatedCats ? Object.entries(f.unrelatedCats).sort((a, b) => b[1] - a[1]).slice(0, 8) : [];
+  $('[data-today-unrelated]').innerHTML = cats.length
+    ? `<ul class="list-plain">${cats.map(([c, n]) => `<li><span>${esc(c)} <span class="muted">(${n})</span></span><button class="btn sm" data-act="related-allow" data-niche="${esc((f.unrelatedKinds || {})[c] || f.niche)}" data-cat="${esc(c)}">It is ${esc((f.unrelatedKinds || {})[c] || f.niche)}</button></li>`).join('')}</ul><p class="hint">From the last search. Google called them something else, so they were left out.</p>`
+    : '<p class="hint">Nothing left out in the last search.</p>';
+}
+function initToday() {
+  const form = $('[data-target-form]');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('[data-target-err]');
+    err.hidden = true;
+    const target = form.target.value.trim();
+    if (!target) return ((err.textContent = 'Type who you want, like "interior designers in Business Bay".'), (err.hidden = false));
+    const res = await send({ type: 'finder:start', config: { target, mode: form.mode.value, cap: 200, sources: form.mode.value === 'contact' ? ['maps', 'igwa'] : ['maps', 'web', 'mail', 'bing', 'ig'] } });
+    if (!res || res.error) return ((err.textContent = (res && res.error) || 'Could not start the search.'), (err.hidden = false));
+    toast(`Hunting ${res.finder.niche}${res.finder.mapsQ[0] && res.finder.mapsQ[0].area ? ` in ${res.finder.mapsQ[0].area}` : ''}: ${plural(res.finder.mapsQ.length, 'search', 'searches')}, best first.`);
+    renderPresetChips();
+    renderToday();
+  });
 }
 
 /* -------------------------------------------------------------- Settings */
@@ -1241,6 +1340,23 @@ function bind() {
       case 'clear-hunt-filter':
         S.filters.hunt = '';
         return renderAll();
+      case 'clear-view-filter':
+        S.filters.since = 0;
+        S.filters.ads = false;
+        return renderAll();
+      case 'today-view':
+        return openSavedView(b.dataset.v);
+      case 'today-open': {
+        const l = S.leads.get(b.dataset.id);
+        if (!l) return;
+        setView('leads', foundFor(l, 'email') ? 'email' : 'contact');
+        return openDrawer(l.id);
+      }
+      case 'open-maps':
+        return chrome.tabs.create({ url: 'https://www.google.com/maps/?hl=en' });
+      case 'related-allow':
+        await send({ type: 'related:set', niche: b.dataset.niche, category: b.dataset.cat, allow: true });
+        return toast(`${b.dataset.cat} now counts as ${b.dataset.niche}. The next searches keep them.`);
       case 'ig-resume':
         await send({ type: 'ig:resume' });
         return toast('Instagram lookups resumed');
@@ -1429,9 +1545,10 @@ function bind() {
   await load();
   bind();
   initFind();
+  initToday();
   initSettings();
   fillSettings();
   const hash = location.hash.replace('#', '');
   if (hash === 'email' || hash === 'contact') setView('leads', hash);
-  else setView(VIEWS.includes(hash) ? hash : 'leads');
+  else setView(VIEWS.includes(hash) ? hash : S.leads.size ? 'today' : 'leads'); // the first time: the welcome and Find
 })();

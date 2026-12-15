@@ -136,7 +136,7 @@ try {
   // First run opens the dashboard with the welcome panel.
   const dash = await waitFor(async () => ctx.pages().find((p) => p.url().startsWith(dashUrl)), 10000, 'welcome tab');
   await dash.waitForSelector('[data-welcome]:not([hidden])');
-  assert.deepEqual(await dash.$$eval('.tabs [data-view]', (b) => b.map((x) => `${x.dataset.view}${x.dataset.sec ? `:${x.dataset.sec}` : ''}`)), ['leads:email', 'leads:contact', 'settings'], 'Email leads, WhatsApp leads, Settings');
+  assert.deepEqual(await dash.$$eval('.tabs [data-view]', (b) => b.map((x) => `${x.dataset.view}${x.dataset.sec ? `:${x.dataset.sec}` : ''}`)), ['today', 'leads:email', 'leads:contact', 'settings'], 'Today, Email leads, WhatsApp leads, Settings');
   assert.equal(await dash.$$eval('[data-view="intent"], [data-view="find"], [name="verifyKey"], [data-act="bulk-emails"], [name="subreddits"]', (n) => n.length), 0, 'Intent Radar and the email check are gone');
 
   /* ---------------------------------------------------------------- Settings */
@@ -525,6 +525,32 @@ try {
   await waitFor(async () => ((await storage('alerts')).alerts || {}).maps, 10000, 'Maps alert from your tab');
   await sw.evaluate(() => clearAlert('maps'));
   await mine.close();
+
+  /* ---------------------------------------------------------- Today */
+  await dash.bringToFront();
+  await dash.click('.tabs [data-view="today"]');
+  await dash.waitForSelector('[data-today-goal] .goal');
+  assert.match(await dash.textContent('[data-today-goal]'), /^\s*\d+of 50 new leads today/);
+  assert.ok((await dash.$$('[data-today-best] .best')).length >= 5, 'the best new leads, with why');
+  assert.match(await dash.textContent('[data-today-searches]'), /"ladies salon" in JLT, Dubai\d/, 'the searches that brought leads');
+  assert.equal((await dash.textContent('[data-today-searches]')).split('"ladies salon" in JLT, Dubai').length, 2, 'one row, whatever it was searched on');
+  // A saved view: the ones already running ads, in the leads table.
+  await dash.click('[data-today-views] [data-v="ads"]');
+  await dash.waitForSelector('[data-view-panel="leads"]:not([hidden]) [data-rows] tr');
+  assert.ok((await dash.$$eval('[data-rows] tr', (r) => r.map((x) => x.textContent).join('|'))).includes('Glow Salon'));
+  assert.match(await dash.textContent('[data-count]'), /Only running ads/);
+  await dash.click('[data-act="clear-view-filter"]');
+  // Who you want, in plain words: a kind of business nobody set up becomes one of its own, searched there.
+  await dash.click('.tabs [data-view="today"]');
+  await dash.fill('[data-target-form] [name="target"]', 'calligraphy artists in JLT');
+  await dash.click('[data-target-form] button[type="submit"]');
+  await waitFor(async () => ((await storage('finder')).finder || {}).niche === 'Calligraphy Artists', 15000, 'target hunt');
+  const tgt = (await storage('finder')).finder;
+  assert.deepEqual([tgt.asked, tgt.mapsQ[0].q, tgt.mapsQ[0].src], ['calligraphy artists in JLT', 'calligraphy artists JLT, Dubai', 'maps']);
+  assert.ok((await storage('settings')).settings.niches.some((n) => n.name === 'Calligraphy Artists'), 'a new kind of business in Settings');
+  assert.deepEqual((await storage('myTerms')).myTerms['Calligraphy Artists'], ['calligraphy artists']);
+  await sw.evaluate(() => handlers['finder:stop']({}));
+  if (SHOTS) await dash.screenshot({ path: `${SHOTS}/6-today.png`, fullPage: true });
 
   /* ---------------------------------------------------------- the popup */
   const popup = await ctx.newPage();

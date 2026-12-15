@@ -48,6 +48,7 @@ test('a target in plain words', () => {
   assert.equal(u.where, 'Al Barsha, Dubai');
   assert.match(u.preset.name, /Pets|Vets/);
   assert.equal(LH.parseTarget('ppf', presets, []).where, '');
+  assert.equal(LH.parseTarget('calligraphy artists in JLT', presets, []).preset, null, 'not Salons because of "makeup artist": a kind of its own');
   assert.equal(LH.parseTarget('  ', presets, []), null);
 });
 
@@ -81,6 +82,9 @@ test('new searches from terms that work elsewhere go first, dead terms last', ()
   assert.deepEqual(LH.planSearches(cands, stats, NOW, { cap: 3 }).list.map((x) => x.keyword), ['good term', 'untried', 'dead term']);
   assert.equal(LH.termRecord(stats, 'dead term').dead, true);
   assert.deepEqual(LH.bestSearches(stats)[0], { keyword: 'good term', area: 'a', kept: 6, runs: 1, perRun: 6 });
+  // The same search on Maps and Bing is one row, spelled the way it was searched.
+  const two = { 'nail bar|jlt, dubai': { runs: 1, kept: 3, keyword: 'nail bar', area: 'JLT, Dubai' }, 'bing:nail bar|jlt, dubai': { runs: 1, kept: 1 } };
+  assert.deepEqual(LH.bestSearches(two), [{ keyword: 'nail bar', area: 'JLT, Dubai', kept: 4, runs: 1, perRun: 4 }]);
 });
 
 test('a run mixes proven searches with new ones to test', () => {

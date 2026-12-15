@@ -155,7 +155,11 @@ async function ingestProspects(items, ctx = {}) {
     const counted = fresh;
     if (run && unrelated) {
       run.unrelatedCats = { ...(run.unrelatedCats || {}) };
-      for (const [c, n] of Object.entries(unrelatedCats)) run.unrelatedCats[c] = (run.unrelatedCats[c] || 0) + n;
+      run.unrelatedKinds = { ...(run.unrelatedKinds || {}) }; // which kind each was left out of (All types mixes them)
+      for (const [c, n] of Object.entries(unrelatedCats)) {
+        run.unrelatedCats[c] = (run.unrelatedCats[c] || 0) + n;
+        run.unrelatedKinds[c] = ctx.niche;
+      }
     }
     if (run && ['running', 'paused'].includes(run.status)) {
       run.added += counted.length;
@@ -632,7 +636,7 @@ async function rememberSearch(q, niche, mode, found, got) {
   await locked(async () => {
     const { searchStats = {} } = await store.get('searchStats');
     const next = LH.recordSearch(searchStats, key, { found, kept: got.added || 0, opened: got.opened || 0 }, now());
-    next[key].niche = niche;
+    Object.assign(next[key], { niche, keyword: q.keyword, area: q.area });
     await store.set({ searchStats: next });
   });
 }
@@ -1232,7 +1236,7 @@ Object.assign(handlers, {
       (msg.allow ? r.allow : r.block).push(cat);
       const writes = { related };
       if (finder && finder.unrelatedCats) {
-        finder.unrelatedCats = Object.fromEntries(Object.entries(finder.unrelatedCats).filter(([c]) => c.toLowerCase() !== cat));
+        finder.unrelatedCats = Object.fromEntries(Object.entries(finder.unrelatedCats).filter(([c]) => c.toLowerCase() !== cat || ((finder.unrelatedKinds || {})[c] || finder.niche) !== niche));
         writes.finder = finder;
       }
       await store.set(writes);
