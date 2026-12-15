@@ -157,7 +157,7 @@ pre.text { white-space: pre-wrap; font: .9rem/1.55 var(--mono); margin: 0; color
   </section>
 
   <section>
-    <div class="sec-head"><h2>Inboxes</h2><span class="spacer"></span><button class="btn ghost" id="clearQueueBtn" title="Remove every lead that hasn't been emailed yet">Clear the queue</button><button class="btn" id="addInboxBtn">Add an inbox</button></div>
+    <div class="sec-head"><h2>Inboxes</h2><span class="spacer"></span><button class="btn ghost" id="clearQueueBtn" title="Remove every lead that hasn't been emailed yet">Clear the queue</button><button class="btn ghost" id="resetLeadsBtn" title="Remove every lead: the queue and all follow ups">Reset all leads</button><button class="btn" id="addInboxBtn">Add an inbox</button></div>
     <div class="card tablewrap"><table><thead><tr><th>Inbox</th><th>Sends</th><th>Today</th><th>Status</th><th>Warm up, 7 days</th></tr></thead><tbody id="inboxes"></tbody></table></div>
     <p class="small muted" id="forecast"></p>
     <form class="card grid" id="addInbox" hidden>
@@ -435,6 +435,15 @@ async function clearQueue() {
   refresh(); loadLeads();
 }
 
+async function resetLeads() {
+  if (!confirm("Remove EVERY lead: the queue and all follow ups? No more emails go to anyone already in the system. "
+      + "A copy of the database is kept, and people who opted out or bounced stay blocked.")) return;
+  if (prompt("Type RESET to confirm") !== "RESET") { toast("Nothing was removed."); return; }
+  const r = await post("/api/reset-leads", {});
+  toast(r.message || "Done");
+  refresh(); loadLeads();
+}
+
 function limitPicker(i) {
   const box = el("input", { type: "number", min: "1", max: "500", value: String(i.limit), title: "Emails a day from this inbox",
     style: "width:5.5em;padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--line-2);background:var(--surface-2)" });
@@ -477,6 +486,7 @@ $("settings").onsubmit = async (ev) => { ev.preventDefault(); const r = await po
 
 /* add inbox */
 $("clearQueueBtn").onclick = clearQueue;
+$("resetLeadsBtn").onclick = resetLeads;
 $("addInboxBtn").onclick = () => { $("addInbox").hidden = false; $("gSetup").hidden = !!(state.overview && state.overview.google_ready); };
 $("aiCancel").onclick = () => { $("addInbox").hidden = true; $("aiMsg").textContent = ""; };
 $("aiEmail").oninput = () => {

@@ -129,6 +129,12 @@ def test_each_inbox_sends_its_own_queue(project, con, smtp, dns_pass, fake_clock
     r = dashboard.post("/api/clear-queue", {}, b"", {})
     assert r["ok"] and "Removed 5 leads" in r["message"]
     assert [x[0] for x in con.execute("SELECT email FROM leads")] == ["owner0@shop0.ae"]
+    # Reset all leads: the follow ups go too, a copy is kept, and the history of what was sent stays.
+    con.execute("INSERT INTO messages (lead_id, kind, status, sent_date) VALUES (1, 'campaign', 'sent', '2026-12-01')")
+    r = dashboard.post("/api/reset-leads", {}, b"", {})
+    assert r["ok"] and "Removed all 1 lead" in r["message"] and con.execute("SELECT COUNT(*) FROM leads").fetchone()[0] == 0
+    assert con.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 1
+    assert list((project / "data").glob("outreach.before-reset-*.db"))
     # 500 a day for a new inbox: your number wins, the ramp stops.
     db.set_state(con, "warmup_start:inbox2", "2026-12-01")
     assert schedule.limits(con, config.load_settings(setup_wizard.read_env()).inbox("inbox2"), clock.today())["cap"] == 5

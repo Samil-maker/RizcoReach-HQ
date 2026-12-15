@@ -559,6 +559,21 @@ def post(path: str, body: Dict, raw: bytes, headers) -> Dict:
         n = con.execute("DELETE FROM leads WHERE status IN ('queued', 'blocked') AND first_sent_at IS NULL").rowcount
         db.log_event(con, "queue_cleared", "%d leads removed" % n)
         return {"ok": True, "message": "Removed %d lead%s that hadn't been emailed yet. Drop a new file in to start fresh." % (n, "" if n == 1 else "s")}
+    if path == "/api/reset-leads":
+        # Start completely fresh: every lead goes, the queue and the follow ups. A copy of the database is kept first,
+        # and the emails already sent stay in the history (today's limits still count them). Opt outs and bounces
+        # stay blocked: they are never emailed again, whatever file you drop in.
+        import sqlite3
+
+        backup = config.path("data", "outreach.before-reset-%s.db" % clock.now().strftime("%Y%m%d-%H%M%S"))
+        copy = sqlite3.connect(str(backup))
+        con.backup(copy)
+        copy.close()
+        n = con.execute("DELETE FROM leads").rowcount
+        con.execute("DELETE FROM state WHERE key LIKE 'fast:%'")
+        db.log_event(con, "leads_reset", "%d leads removed, copy at %s" % (n, backup.name))
+        return {"ok": True, "message": "Removed all %d lead%s, the queue and every follow up. A copy was kept (data/%s). "
+                "Drop a new file in to start fresh." % (n, "" if n == 1 else "s", backup.name)}
     if path == "/api/inbox-resume":
         key = str(body.get("key") or "")
         if not settings().inbox(key):
