@@ -100,6 +100,7 @@ async function ingestProspects(items, ctx = {}) {
     const kind = preset && settings.relatedOnly !== false ? { ...preset, keywords: [...preset.keywords, ...(myTerms[preset.name] || [])] } : null;
     const unrelatedCats = {};
     let unrelated = 0;
+    let skipped = 0;
     const seen = (categorySeen[ctx.niche] = categorySeen[ctx.niche] || {});
     const touched = new Map();
     const fresh = [];
@@ -126,7 +127,8 @@ async function ingestProspects(items, ctx = {}) {
         const isNewListing = !!(item.maps && item.maps.open);
         const why = reviews < preset.minReviews && !isNewListing ? 'fewReviews' : reviews > preset.maxReviews ? 'manyReviews' : LH.excludeHit(preset, item.name, item.category) ? 'excluded' : '';
         if (why) {
-          stats[why]++;
+          if (stats) stats[why]++;
+          skipped++;
           continue;
         }
       }
@@ -170,7 +172,7 @@ async function ingestProspects(items, ctx = {}) {
     await store.set(writes);
     const websites = counted.filter((id) => LH.ownWebsite(touched.get(id)));
     const opened = counted.filter((id) => LH.opening(touched.get(id), settings)).length;
-    return { added: counted.length, ids: counted, websites, contacted, unrelated, unrelatedCats, opened, leads: counted.map((id) => touched.get(id)) };
+    return { added: counted.length, ids: counted, websites, contacted, unrelated, unrelatedCats, skipped, opened, leads: counted.map((id) => touched.get(id)) };
   });
   igAuto(result.leads, settings);
   igFindAuto(result.leads.filter((l) => !LH.ownWebsite(l)), settings); // with a website: after its check, which may find it
@@ -727,8 +729,10 @@ async function addMyTerm(niche, term) {
 
 async function startFinder(cfg) {
   let settings = await getSettings();
-  if (cfg.target) cfg = await targetConfig(cfg, (settings = await getSettings()));
-  if (cfg.target) settings = await getSettings();
+  if (cfg.target) {
+    cfg = await targetConfig(cfg, settings);
+    settings = await getSettings(); // it may have added a kind of business
+  }
   const presets = LH.presetsFor(settings);
   const mix = cfg.niche === ALL_TYPES;
   const preset = presets.find((n) => n.name === cfg.niche) || presets[0];
@@ -765,7 +769,7 @@ async function startFinder(cfg) {
     city: LH.cityOf(left[0].city || left[0].area, settings.adsCity || 'Dubai'),
     country: 'AE',
     cap,
-    target: cfg.targetText || '',
+    asked: cfg.targetText || '',
     at,
     mapsQ: left.slice(0, cap),
     mapsI: 0,
@@ -1175,6 +1179,66 @@ Object.assign(handlers, {
     return { progress: { [name]: { total: q.all, ready: q.ready, waiting: q.waiting, nextAt: q.nextAt, best } } };
   },
   'maps:hello': async (msg, sender) => ({ search: pendingMaps && sender.tab && sender.tab.id === pendingMaps.tabId ? pendingMaps.query : null }),
+  /* The panel on your own Google Maps tabs. It only reads the page you are looking at (and scrolls its list when you
+     press Read the whole list): no clicks on Google's buttons, nothing sent to anyone. */
+  'maps:panel': async (msg, sender) => {
+    const settings = await getSettings();
+    const { myTerms = {}, related = {}, mapsPanel = {} } = await store.get(['myTerms', 'related', 'mapsPanel']);
+    const { mapsTabId } = await store.get('mapsTabId');
+    if (sender && sender.tab && sender.tab.id === mapsTabId) return { off: true }; // Lead Hunter's own search tab
+    const presets = LH.presetsFor(settings).map((p) => ({ name: p.name, keywords: [...p.keywords, ...(myTerms[p.name] || [])], exclude: p.exclude, minReviews: p.minReviews, maxReviews: p.maxReviews }));
+    return { presets, areas: LH.presetAreas(null, settings), related, relatedOnly: settings.relatedOnly !== false, newDays: settings.newDays, mode: mapsPanel.mode || 'email', niche: mapsPanel.niche || '', open: mapsPanel.open !== false, autoSave: !!mapsPanel.autoSave };
+  },
+  'maps:panel-state': async (msg) => {
+    const { mapsPanel = {} } = await store.get('mapsPanel');
+    const next = { ...mapsPanel };
+    for (const k of ['mode', 'niche', 'open', 'autoSave']) if (k in msg) next[k] = msg[k];
+    await store.set({ mapsPanel: next });
+    return { ok: true };
+  },
+  /** Which of these Maps listings are already in Lead Hunter. */
+  'maps:known': async (msg) => {
+    const { prospectIndex = {} } = await store.get('prospectIndex');
+    return { known: (msg.placeIds || []).filter((id) => prospectIndex[`m:${id}`]) };
+  },
+  /** Save what you are looking at on Google Maps. The words you searched become search terms for that kind. */
+  'maps:capture': async (msg) => {
+    const settings = await getSettings();
+    const presets = LH.presetsFor(settings);
+    const preset = presets.find((p) => p.name === msg.niche);
+    if (!preset) return { error: 'Pick the kind of business first.' };
+    const t = msg.query ? LH.parseTarget(msg.query, presets, LH.presetAreas(null, settings)) : null;
+    const area = String(msg.area || (t && t.where) || '').slice(0, 80);
+    const items = (Array.isArray(msg.items) ? msg.items : []).slice(0, 200);
+    const got = await ingestProspects(items, { capture: true, niche: preset.name, keyword: (t && t.what) || preset.keywords[0] || '', area, country: settings.country, mode: modeOf(msg) });
+    if (t && t.what && got.added && !preset.keywords.includes(t.what) && t.preset && t.preset.name === preset.name) await addMyTerm(preset.name, t.what);
+    return { added: got.added, contacted: got.contacted, unrelated: got.unrelated, unrelatedCats: got.unrelatedCats, skipped: got.skipped, known: items.length - got.added - got.contacted - got.unrelated - got.skipped };
+  },
+  /** Google stopped your own Maps tab with a check: Lead Hunter stops reading it and tells you. */
+  'maps:blocked': async (msg) => {
+    await alertSource('maps', 'Google Maps showed a check on your tab', String(msg.url || '').slice(0, 300), 'Sort it out in that tab yourself. Lead Hunter has stopped reading it.');
+    return { ok: true };
+  },
+  /** "Car wash" is (or is not) what you hunt when you hunt this kind: the filter learns it. */
+  'related:set': async (msg) => {
+    const niche = String(msg.niche || '');
+    const cat = String(msg.category || '').toLowerCase().trim().slice(0, 80);
+    if (!niche || !cat) return { error: 'Missing the kind or the category.' };
+    await locked(async () => {
+      const { related = {}, finder } = await store.get(['related', 'finder']);
+      const r = (related[niche] = { allow: [], block: [], ...(related[niche] || {}) });
+      r.allow = r.allow.filter((x) => x !== cat);
+      r.block = r.block.filter((x) => x !== cat);
+      (msg.allow ? r.allow : r.block).push(cat);
+      const writes = { related };
+      if (finder && finder.unrelatedCats) {
+        finder.unrelatedCats = Object.fromEntries(Object.entries(finder.unrelatedCats).filter(([c]) => c.toLowerCase() !== cat));
+        writes.finder = finder;
+      }
+      await store.set(writes);
+    });
+    return { ok: true };
+  },
   'maps:results': async (msg, sender) => {
     if (pendingMaps && sender.tab && sender.tab.id === pendingMaps.tabId) pendingMaps.resolve(msg);
     return { ok: true };

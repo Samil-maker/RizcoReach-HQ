@@ -482,6 +482,50 @@ try {
   assert.deepEqual([cafe.website, cafe.websiteSource, (await verdict('New Cafe DXB')).why], ['https://newcafedxb.example/', 'email', 'They have a good website']);
   assert.ok(calls.ig.some((f) => /business_discovery\.username\(newcafe\.dxb\)\{.*biography.*media\.limit\(12\)\{caption,timestamp,permalink\}/.test(f)), 'the official API, with posts');
 
+  /* ------------------------------------------- your own Google Maps tab: the panel */
+  // You search Maps yourself. The panel reads the list, guesses the kind of business from your words, marks each
+  // listing, and saves the ones worth having in one click.
+  const mine = await ctx.newPage();
+  await mine.goto('https://www.google.com/maps/search/ladies%20salon%20in%20Al%20Barsha/@25.11,55.2,15z?hl=en');
+  const panel = mine.locator('[data-lead-hunter="panel"]');
+  await panel.locator('.big').waitFor({ timeout: 20000 });
+  await mine.waitForFunction(() => /^2 to save/.test(document.querySelector('[data-lead-hunter]').shadowRoot.querySelector('.in > div:nth-of-type(2)')?.textContent || ''), null, { timeout: 15000 }).catch(async (e) => {
+    console.log('panel:', await panel.locator('.in').textContent());
+    throw e;
+  });
+  assert.equal(await panel.locator('select[data-a="niche"]').inputValue(), 'Salons', 'the kind of business from what you searched');
+  const badge = (n) => mine.locator(`[aria-label="${n}"][role="article"] [data-lh-badge]`).textContent();
+  assert.equal(await badge('Old Town Salon'), 'In Lead Hunter');
+  assert.equal(await badge('Al Quoz Tyre Centre'), 'Not Salons');
+  assert.equal(await badge('Lily Nails Lounge'), 'Just openedNo website');
+  assert.match(await panel.locator('.in').textContent(), /1 already in Lead Hunter.*Not Salons, so left out:Tire shop \(1\)/s);
+  await panel.locator('[data-a="save"]').click();
+  await panel.locator('.note', { hasText: 'Saved: 2 new' }).waitFor({ timeout: 15000 });
+  for (const n of ['Lily Nails Lounge', 'Nova Hair Studio']) assert.deepEqual((await byName(n)).foundFor, ['email'], `${n} saved for email`);
+  assert.equal((await byName('Lily Nails Lounge')).niche, 'Salons');
+  assert.match(await badge('Nova Hair Studio'), /^In Lead Hunter$/);
+  // A tyre shop is a salon? You decide: the filter remembers.
+  await panel.locator('[data-allow="Tire shop"]').click();
+  await mine.waitForFunction(() => /^1 to save/.test(document.querySelector('[data-lead-hunter]').shadowRoot.querySelector('.in > div:nth-of-type(2)')?.textContent || ''));
+  assert.deepEqual((await storage('related')).related.Salons.allow, ['tire shop']);
+  await sw.evaluate(() => handlers['related:set']({ niche: 'Salons', category: 'Tire shop', allow: false }));
+  assert.deepEqual([(await storage('related')).related.Salons.allow, (await storage('related')).related.Salons.block], [[], ['tire shop']]);
+  // Scan this map: every Salons search term, inside the map you see, in Lead Hunter's own tab.
+  const mapsBefore = calls.maps.length;
+  await panel.locator('[data-a="scan"]').click();
+  await panel.locator('.note', { hasText: 'Scanning this map for Salons' }).waitFor({ timeout: 15000 });
+  const scan = (await storage('finder')).finder;
+  assert.deepEqual([scan.niche, scan.sources, scan.mapsQ[0].at, scan.mapsQ[0].q, scan.mapsQ[0].area], ['Salons', ['maps'], { lat: 25.11, lng: 55.2, zoom: 15 }, 'ladies salon', 'Al Barsha']);
+  await waitFor(async () => calls.maps.length > mapsBefore, 30000, 'the first map search');
+  assert.equal(calls.maps[mapsBefore], 'ladies salon', 'the search term alone, at the map you see');
+  await sw.evaluate(() => handlers['finder:stop']({}));
+  // Google shows a check on your tab: the panel stops and tells you. Nothing tries to get past it.
+  await mine.evaluate(() => document.body.insertAdjacentHTML('afterbegin', '<div>Our systems have detected unusual traffic from your computer network</div>'));
+  await panel.locator('.warn').waitFor({ timeout: 10000 });
+  await waitFor(async () => ((await storage('alerts')).alerts || {}).maps, 10000, 'Maps alert from your tab');
+  await sw.evaluate(() => clearAlert('maps'));
+  await mine.close();
+
   /* ---------------------------------------------------------- the popup */
   const popup = await ctx.newPage();
   await popup.setViewportSize({ width: 380, height: 360 });

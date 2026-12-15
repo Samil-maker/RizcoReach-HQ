@@ -74,6 +74,7 @@
       "js": [
         "lib/common.js",
         "lib/fit.js",
+        "lib/plan.js",
         "content/maps.js"
       ],
       "run_at": "document_start"
