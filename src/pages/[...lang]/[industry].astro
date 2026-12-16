@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import PageHero from '../../components/PageHero.astro';
 import SectionHead from '../../components/SectionHead.astro';
 import Icon from '../../components/Icon.astro';
+import VerifiedLeads from '../../components/VerifiedLeads.astro';
 import { industries, type Industry } from '../../content/industries';
 import { industryUi } from '../../content/industryUi';
 import { localeStaticPaths, href, SITE, type Lang } from '../../i18n/utils';
@@ -23,7 +24,7 @@ const schema = [
   {
     '@context': 'https://schema.org',
     '@type': 'Service',
-    name: `${c.name} — Website, SEO & Meta Ads`,
+    name: `${c.name} — Meta Ads, Website & SEO`,
     description: c.metaDescription,
     provider: { '@id': `${SITE.url}/#organization` },
     areaServed: { '@type': 'Country', name: 'United Arab Emirates' },
@@ -105,9 +106,11 @@ const schema = [
     </div>
   </section>
 
+  <VerifiedLeads lang={lang} slug={industry.slug} idx="03" tone="section--raised" />
+
   <section class="isys section section--paper" aria-labelledby="isys-title">
     <div class="container">
-      <SectionHead label={u.systemLabel} idx="03" title={u.systemTitle} id="isys-title" />
+      <SectionHead label={u.systemLabel} idx="04" title={u.systemTitle} id="isys-title" />
       <ul class="isys__grid" role="list">
         {
           u.system(c.audience).map((s, i) => (
@@ -133,7 +136,7 @@ const schema = [
   <section class="ie section" aria-labelledby="ie-title">
     <div class="container ie__grid">
       <div>
-        <SectionHead label={u.expectLabel} idx="04" title={u.expectTitle} layout="stack" id="ie-title" />
+        <SectionHead label={u.expectLabel} idx="05" title={u.expectTitle} layout="stack" id="ie-title" />
         <ul class="ie__list" role="list">
           {
             c.expect.map((e, i) => (
@@ -166,7 +169,7 @@ const schema = [
 
   <section class="is section section--raised" aria-labelledby="is-title">
     <div class="container">
-      <SectionHead label={u.stepsLabel} idx="05" title={u.stepsTitle} id="is-title" />
+      <SectionHead label={u.stepsLabel} idx="06" title={u.stepsTitle} id="is-title" />
       <ol class="is__grid" role="list">
         {
           u.steps.map((s, i) => (

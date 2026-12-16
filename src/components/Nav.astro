@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import Btn from './Btn.astro';
-import { href, basePath, SITE, type Lang } from '../i18n/utils';
+import { href, basePath, SITE, waLink, type Lang } from '../i18n/utils';
 import { useUI } from '../i18n/ui';
 
 interface Props {
@@ -109,7 +109,7 @@ const isActive = (p: string) => current === p || current.startsWith(p + '/');
     </nav>
     <div class="mmenu__foot">
       <a href={`mailto:${SITE.email}`} class="link"><Icon name="mail" size={16} />{SITE.email}</a>
-      <a href={SITE.whatsapp} class="link ltr" target="_blank" rel="noopener"><Icon name="whatsapp" size={16} />{SITE.phoneDisplay}</a>
+      <a href={waLink(lang)} class="link ltr" target="_blank" rel="noopener"><Icon name="whatsapp" size={16} />{SITE.phoneDisplay}</a>
       <Btn href={h('/contact')} label={ui.nav.cta} variant="primary" />
     </div>
   </div>

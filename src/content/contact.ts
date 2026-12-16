@@ -1,5 +1,6 @@
 // Option VALUES stay in English (consistent data in Netlify); labels are localized.
 export const businessTypes = [
+  { v: 'Interior Design & Fit-Out', slug: 'interior-design', ar: 'التصميم الداخلي والتشطيبات' },
   { v: 'Construction & Home Improvement', slug: 'construction-home-improvement', ar: 'المقاولات وتحسين المنازل' },
   { v: 'IT & Software', slug: 'it-software', ar: 'تقنية المعلومات والبرمجيات' },
   { v: 'Landscaping & Agriculture', slug: 'landscaping-agriculture', ar: 'تنسيق الحدائق والزراعة' },

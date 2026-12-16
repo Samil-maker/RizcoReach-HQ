@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import Btn from './Btn.astro';
-import { href, SITE, type Lang } from '../i18n/utils';
+import { href, SITE, waLink, type Lang } from '../i18n/utils';
 import { useUI } from '../i18n/ui';
 import { industries } from '../content/industries';
 import { split } from '../lib/split';
@@ -30,7 +30,7 @@ const address = lang === 'ar' ? 'دبي، الإمارات العربية الم
           <p class="lead" data-reveal>{ui.footer.ctaSub}</p>
           <div class="cluster" data-reveal style="--d:120">
             <Btn href={h('/contact')} label={ui.footer.ctaButton} variant="primary" size="lg" magnetic />
-            <Btn href={SITE.whatsapp} label={ui.footer.whatsapp} icon="whatsapp" size="lg" target="_blank" rel="noopener" />
+            <Btn href={waLink(lang)} label={ui.footer.whatsapp} icon="whatsapp" size="lg" target="_blank" rel="noopener" />
           </div>
         </div>
       </section>
@@ -86,7 +86,7 @@ const address = lang === 'ar' ? 'دبي، الإمارات العربية الم
         <div class="fmain__social">
           <a href={SITE.instagram} target="_blank" rel="noopener" aria-label={`Instagram ${SITE.instagramHandle}`} data-cursor-link><Icon name="instagram" size={18} /></a>
           <a href={SITE.facebook} target="_blank" rel="noopener" aria-label="Facebook" data-cursor-link><Icon name="facebook" size={18} /></a>
-          <a href={SITE.whatsapp} target="_blank" rel="noopener" aria-label="WhatsApp" data-cursor-link><Icon name="whatsapp" size={18} /></a>
+          <a href={waLink(lang)} target="_blank" rel="noopener" aria-label="WhatsApp" data-cursor-link><Icon name="whatsapp" size={18} /></a>
           <a href={`mailto:${SITE.email}`} aria-label="Email" data-cursor-link><Icon name="mail" size={18} /></a>
         </div>
       </div>

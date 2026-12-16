@@ -1,5 +1,5 @@
 const en = {
-  primary: 'Schedule your free consultation',
+  primary: 'Get more leads',
   secondary: 'Forecast your leads',
   resultsLabel: 'Real results',
   resultsTitle: 'What our clients say',
@@ -36,7 +36,7 @@ const en = {
 };
 
 const ar: typeof en = {
-  primary: 'احجز استشارتك المجانية',
+  primary: 'احصل على عملاء أكثر',
   secondary: 'توقّع عدد عملائك',
   resultsLabel: 'نتائج حقيقية',
   resultsTitle: 'ماذا يقول عملاؤنا',
