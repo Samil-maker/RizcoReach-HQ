@@ -15,7 +15,8 @@ import naskhUrl from '@fontsource-variable/noto-naskh-arabic/files/noto-naskh-ar
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Icon from '../components/Icon.astro';
-import { SITE, href, dir, type Lang } from '../i18n/utils';
+import ExitIntent from '../components/ExitIntent.astro';
+import { SITE, waLink, href, dir, type Lang } from '../i18n/utils';
 import { useUI } from '../i18n/ui';
 
 interface Props {
@@ -64,6 +65,8 @@ const org = {
   sameAs: [SITE.instagram, SITE.facebook],
 };
 const jsonld = [org, ...schema];
+// The exit pop-up stays off pages where someone is already acting (forms, booking, tools).
+const exitIntent = !noindex && !/^\/(contact|book|thankyou|tools)(\/|$)/.test(path);
 ---
 
 <!doctype html>
@@ -131,7 +134,7 @@ const jsonld = [org, ...schema];
     </main>
     <Footer lang={lang} hideCta={hideFooterCta} />
 
-    <a href={SITE.whatsapp} class="wa" target="_blank" rel="noopener" aria-label={ui.common.whatsappFloat} data-cursor-link>
+    <a href={waLink(lang)} class="wa" target="_blank" rel="noopener" aria-label={ui.common.whatsappFloat} data-cursor-link>
       <Icon name="whatsapp" size={24} stroke={1.5} />
     </a>
     <div class="mbar" data-mbar>
@@ -139,10 +142,11 @@ const jsonld = [org, ...schema];
         {ui.nav.cta}
         <span class="mbar__ico" aria-hidden="true"><Icon name="arrow-up-right" size={15} class="flip-rtl" /></span>
       </a>
-      <a href={SITE.whatsapp} class="mbar__wa" target="_blank" rel="noopener" aria-label={ui.common.whatsappFloat}>
+      <a href={waLink(lang)} class="mbar__wa" target="_blank" rel="noopener" aria-label={ui.common.whatsappFloat}>
         <Icon name="whatsapp" size={22} stroke={1.5} />
       </a>
     </div>
+    {exitIntent && <ExitIntent lang={lang} />}
     <div class="cursor" aria-hidden="true"><span class="cursor__dot"></span><span class="cursor__label"></span></div>
     <div class="grain" aria-hidden="true"></div>
 

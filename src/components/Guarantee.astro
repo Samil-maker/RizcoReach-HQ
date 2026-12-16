@@ -1,0 +1,123 @@
+---
+/** The named 14-Day Qualified Lead Guarantee, with the definition adapted to the industry. */
+import Icon from './Icon.astro';
+import { offer, qualifiedAction } from '../content/offer';
+import type { Lang } from '../i18n/utils';
+
+interface Props {
+  lang: Lang;
+  /** Industry slug, so "qualified" means a site visit, an appointment, a meeting… */
+  slug?: string;
+  /** light = paper card (for dark sections), dark = black card (for paper sections). */
+  tone?: 'light' | 'dark';
+}
+const { lang, slug, tone = 'light' } = Astro.props;
+const g = offer[lang].guarantee;
+const action = qualifiedAction(lang, slug);
+---
+
+<div class:list={['gt', `gt--${tone}`]} id="guarantee" data-reveal="scale">
+  <div class="gt__top">
+    <span class="gt__seal" aria-hidden="true"><Icon name="shield" size={22} stroke={1.6} /></span>
+    <p class="label">{g.badge}</p>
+  </div>
+  <h3 class="gt__name">{g.name}</h3>
+  <p class="gt__promise">{g.promise}</p>
+  <div class="gt__def">
+    <p class="label">{g.defLabel}</p>
+    <p>{g.def(action)}</p>
+  </div>
+  <p class="gt__note">{g.note}</p>
+</div>
+
+<style>
+  .gt {
+    --gt-bg: var(--paper);
+    --gt-fg: var(--ink);
+    --gt-fg-2: var(--ink-2);
+    --gt-line: rgb(0 0 0 / 0.14);
+    position: relative;
+    display: grid;
+    gap: 18px;
+    padding: clamp(24px, 3vw, 40px);
+    border-radius: var(--r-lg);
+    background: var(--gt-bg);
+    color: var(--gt-fg);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.35);
+    overflow: hidden;
+  }
+  .gt--dark {
+    --gt-bg: #0b0b0b;
+    --gt-fg: #f4f4f1;
+    --gt-fg-2: #b8b8b3;
+    --gt-line: rgb(255 255 255 / 0.14);
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.25);
+  }
+  .gt::after {
+    content: '';
+    position: absolute;
+    inset-inline-end: -60px;
+    top: -60px;
+    width: 220px;
+    height: 220px;
+    border-radius: 50%;
+    border: 1px solid var(--gt-line);
+    box-shadow:
+      0 0 0 24px transparent,
+      0 0 0 25px var(--gt-line);
+    pointer-events: none;
+  }
+  .gt__top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .gt__top .label {
+    color: var(--gt-fg-2);
+  }
+  .gt__seal {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--gt-fg);
+    color: var(--gt-bg);
+  }
+  .gt__name {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.9rem, 3vw, 2.6rem);
+    line-height: 1.02;
+    letter-spacing: -0.01em;
+    max-width: 18ch;
+  }
+  :global([lang='ar']) .gt__name {
+    line-height: 1.3;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+  .gt__promise {
+    font-size: var(--fs-lead);
+    line-height: 1.5;
+    font-weight: 500;
+  }
+  .gt__def {
+    display: grid;
+    gap: 8px;
+    padding: 16px 18px;
+    border-radius: var(--r);
+    border: 1px solid var(--gt-line);
+  }
+  .gt__def .label {
+    color: var(--gt-fg-2);
+  }
+  .gt__def p:last-child {
+    font-size: var(--fs-sm);
+    line-height: 1.6;
+  }
+  .gt__note {
+    font-size: var(--fs-xs);
+    color: var(--gt-fg-2);
+  }
+</style>

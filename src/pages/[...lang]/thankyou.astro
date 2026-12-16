@@ -2,41 +2,38 @@
 import Base from '../../layouts/Base.astro';
 import Btn from '../../components/Btn.astro';
 import Icon from '../../components/Icon.astro';
+import BookingWidget from '../../components/BookingWidget.astro';
 import { split } from '../../lib/split';
-import { localeStaticPaths, href, SITE, type Lang } from '../../i18n/utils';
+import { localeStaticPaths, href, waLink, type Lang } from '../../i18n/utils';
 
 export const getStaticPaths = localeStaticPaths;
 const { lang } = Astro.props as { lang: Lang };
 const t = {
   en: {
-    title: 'Application received | RizcoReach',
+    title: 'Pick a time for your call | RizcoReach',
     kicker: 'Application received',
-    h: 'Thank you. <em>We’re on it.</em>',
-    sub: 'We’ve got your details and will be in touch within 24 hours to confirm your strategy call. Keep an eye on your inbox and WhatsApp.',
-    nextTitle: 'What happens next',
+    h: 'Got it. <em>Now pick a time.</em>',
+    sub: 'Choose a 30-minute slot below and we’ll call you then. It takes ten seconds and means no back-and-forth.',
+    nextTitle: 'What happens on the call',
     next: [
-      { t: 'We read what you submitted', d: 'Your business, your situation and your goals, so we come prepared, not cold.' },
-      { t: 'We contact you within 24 hours', d: 'By email or WhatsApp, to lock in a time for your free call.' },
-      { t: 'Free 30-minute strategy session', d: 'We talk through your business and whether our approach is the right fit. No hard sell.' },
+      { t: 'We look at your business first', d: 'Your market, your offer and what your competitors are running, so we come prepared, not cold.' },
+      { t: 'We show you what’s possible', d: 'How many qualified leads you could expect, and how our setters would handle them for you.' },
+      { t: 'You decide', d: 'If it’s a fit, we start with no setup fee and the 14-Day Qualified Lead Guarantee. If not, we’ll say so.' },
     ],
-    whileWait: 'While you wait',
-    audit: 'Run a free website audit',
     home: 'Back to the website',
     wa: 'Message us on WhatsApp',
   },
   ar: {
-    title: 'تم استلام طلبك | RizcoReach',
+    title: 'اختر موعد مكالمتك | RizcoReach',
     kicker: 'تم استلام الطلب',
-    h: 'شكراً لك. <em>نحن على الأمر.</em>',
-    sub: 'وصلتنا تفاصيلك وسنتواصل معك خلال 24 ساعة لتأكيد موعد مكالمتك الاستراتيجية. تابع بريدك الإلكتروني وواتساب.',
-    nextTitle: 'ماذا يحدث بعد ذلك',
+    h: 'وصلنا طلبك. <em>اختر الآن موعداً.</em>',
+    sub: 'اختر موعداً لمدة 30 دقيقة أدناه وسنتصل بك فيه. يستغرق عشر ثوانٍ ويوفّر الرسائل المتبادلة.',
+    nextTitle: 'ماذا يحدث في المكالمة',
     next: [
-      { t: 'نقرأ ما أرسلته', d: 'عملك ووضعك وأهدافك، لنأتي مستعدّين.' },
-      { t: 'نتواصل معك خلال 24 ساعة', d: 'عبر البريد أو واتساب لتحديد موعد مكالمتك المجانية.' },
-      { t: 'جلسة استراتيجية مجانية لمدة 30 دقيقة', d: 'نناقش عملك وما إذا كان منهجنا مناسباً لك. بلا ضغط.' },
+      { t: 'ندرس عملك أولاً', d: 'سوقك وعرضك وما يعلنه منافسوك، لنأتي مستعدّين.' },
+      { t: 'نريك ما هو ممكن', d: 'كم عميلاً مؤهَّلاً يمكنك توقّعه، وكيف سيتولّاهم منسّقو المواعيد لدينا.' },
+      { t: 'القرار لك', d: 'إن كنا مناسبين، نبدأ بدون رسوم إعداد ومع ضمان العميل المؤهَّل خلال 14 يوماً. وإن لم نكن، سنقول ذلك.' },
     ],
-    whileWait: 'أثناء الانتظار',
-    audit: 'افحص موقعك مجاناً',
     home: 'العودة إلى الموقع',
     wa: 'راسلنا على واتساب',
   },
@@ -45,29 +42,37 @@ const t = {
 
 <Base lang={lang} title={t.title} description={t.sub} path="/thankyou" noindex hideFooterCta>
   <section class="ty" data-hero>
-    <div class="container--narrow ty__inner">
-      <span class="ty__check" aria-hidden="true"><Icon name="check" size={34} stroke={1.6} /></span>
-      <p class="label">{t.kicker}</p>
-      <h1 class="h1 ty__title" set:html={split(t.h)} />
-      <p class="lead">{t.sub}</p>
-      <ol class="ty__steps" role="list">
-        {
-          t.next.map((n, i) => (
-            <li>
-              <span class="ty__n tabular">0{i + 1}</span>
-              <span>
-                <strong>{n.t}</strong>
-                <span class="small">{n.d}</span>
-              </span>
-            </li>
-          ))
-        }
-      </ol>
-      <p class="label label--line">{t.whileWait}</p>
-      <div class="cluster">
-        <Btn href={href(lang, '/tools/website-audit')} label={t.audit} variant="primary" icon="gauge" />
-        <Btn href={SITE.whatsapp} label={t.wa} icon="whatsapp" target="_blank" rel="noopener" />
-        <Btn href={href(lang, '/')} label={t.home} icon={false} />
+    <div class="container ty__inner">
+      <header class="ty__head">
+        <span class="ty__check" aria-hidden="true"><Icon name="check" size={30} stroke={1.6} /></span>
+        <p class="label">{t.kicker}</p>
+        <h1 class="h1 ty__title" set:html={split(t.h)} />
+        <p class="lead">{t.sub}</p>
+      </header>
+
+      <BookingWidget lang={lang} source="thankyou" />
+
+      <div class="ty__after">
+        <div>
+          <p class="label label--line">{t.nextTitle}</p>
+          <ol class="ty__steps" role="list">
+            {
+              t.next.map((n, i) => (
+                <li>
+                  <span class="ty__n tabular">0{i + 1}</span>
+                  <span>
+                    <strong>{n.t}</strong>
+                    <span class="small">{n.d}</span>
+                  </span>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+        <div class="cluster ty__links">
+          <Btn href={waLink(lang)} label={t.wa} icon="whatsapp" target="_blank" rel="noopener" />
+          <Btn href={href(lang, '/')} label={t.home} icon={false} />
+        </div>
       </div>
     </div>
   </section>
@@ -75,7 +80,7 @@ const t = {
 
 <style>
   .ty {
-    padding-top: calc(var(--nav-h) + clamp(48px, 8vw, 120px));
+    padding-top: calc(var(--nav-h) + clamp(40px, 6vw, 88px));
     padding-bottom: var(--section);
     background:
       radial-gradient(60% 50% at 50% 0%, rgb(255 255 255 / 0.08), transparent 65%),
@@ -83,13 +88,18 @@ const t = {
   }
   .ty__inner {
     display: grid;
-    gap: 24px;
+    gap: clamp(28px, 4vw, 48px);
+  }
+  .ty__head {
+    display: grid;
+    gap: 18px;
+    max-width: 760px;
   }
   .ty__check {
     display: grid;
     place-items: center;
-    width: 76px;
-    height: 76px;
+    width: 64px;
+    height: 64px;
     border-radius: 50%;
     background: var(--fg);
     color: var(--bg);
@@ -110,15 +120,23 @@ const t = {
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
+    padding-block-end: 0.2em;
+    margin-block-end: -0.2em;
   }
   @keyframes ty-rise {
     from {
       transform: translate3d(0, 108%, 0);
     }
   }
+  .ty__after {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: clamp(24px, 4vw, 64px);
+    align-items: end;
+  }
   .ty__steps {
     display: grid;
-    margin-block: 16px;
+    margin-top: 16px;
     border-top: 1px solid var(--line);
   }
   .ty__steps li {
@@ -131,11 +149,25 @@ const t = {
     display: grid;
     gap: 2px;
   }
+  .ty__steps .small {
+    color: var(--fg-2);
+  }
   .ty__n {
     font-family: var(--font-display);
     font-size: 2rem;
     line-height: 1;
     width: 44px;
+  }
+  .ty__links {
+    justify-content: flex-end;
+  }
+  @media (max-width: 860px) {
+    .ty__after {
+      grid-template-columns: 1fr;
+    }
+    .ty__links {
+      justify-content: flex-start;
+    }
   }
   @media (max-width: 560px) {
     .ty .cluster :global(.btn) {

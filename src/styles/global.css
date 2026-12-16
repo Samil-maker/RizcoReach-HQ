@@ -528,6 +528,10 @@ html.lenis body {
 .btn--primary::before {
   background: var(--bg-2);
 }
+.section--paper .btn--primary {
+  /* --bg stays near-black on paper, so spell out the light text */
+  --btn-fg: var(--paper);
+}
 .section--paper .btn--primary::before {
   background: #000;
 }

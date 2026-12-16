@@ -35,7 +35,7 @@ export const services: Service[] = [
         'Custom, mobile-first websites for Dubai and UAE businesses. Designed to impress, engineered to load fast, built to rank on Google and turn visitors into enquiries.',
       kicker: 'Website Development · Dubai & UAE',
       title: 'Websites that <em>work</em> as hard as you do.',
-      sub: 'Custom-designed, mobile-first and engineered for speed. Every site we build is structured to rank on Google and built to turn visitors into enquiries, not just to look good.',
+      sub: 'Custom-designed, mobile-first and built to turn visitors into enquiries. Nothing upfront: you only pay once you’re happy with your website.',
       primary: 'Start your website project',
       secondary: 'Estimate your project',
       intro: {
@@ -72,6 +72,7 @@ export const services: Service[] = [
         label: 'The difference',
         title: 'Built to be found.<br/><em>Built to convert.</em>',
         items: [
+          { k: 'Zero risk', t: 'Nothing upfront', d: 'No deposit. You only pay once you’re happy with your website.' },
           { k: 'Fast', t: 'Engineered for speed', d: 'Lean, modern builds that load quickly on any phone, because every second of waiting costs you customers.' },
           { k: 'Found', t: 'Structured for Google', d: 'Pages planned around real searches, with technical SEO handled from the first line of code.' },
           { k: 'Chosen', t: 'Designed to win trust', d: 'Premium design, real proof and an obvious next step, so visitors pick you over the next tab.' },
@@ -89,6 +90,7 @@ export const services: Service[] = [
         items: [
           { q: 'How long does a website take?', a: 'It depends on scope. A focused business website moves much faster than a large site with booking, e-commerce or custom features. You will get a clear timeline with your quote, and the project estimator gives you a typical range up front.' },
           { q: 'How much does a website cost?', a: 'Every website is quoted to its scope, so we don’t publish one-size-fits-all prices. Tell us what you need and we will send a clear quote before any work begins.' },
+          { q: 'Do I pay anything upfront?', a: 'No. Nothing upfront: you only pay once you’re happy with your website.' },
           { q: 'Will my website be ready for SEO?', a: 'Yes. SEO is built in from day one: page structure, metadata, schema, speed and local SEO foundations are part of every build, not an add-on.' },
           { q: 'Can you redesign my existing website?', a: 'Yes. We review what is working and what isn’t, keep what earns its place, and protect your existing rankings when we move to the new site.' },
           { q: 'Can I update the website myself?', a: 'If you want to, yes. We set up editing for the content your team needs to change, and handle the rest for you.' },
@@ -101,7 +103,7 @@ export const services: Service[] = [
         'مواقع إلكترونية مخصّصة للجوال أولاً للشركات في دبي والإمارات. مصمّمة لتُبهر، ومُهندَسة لتُحمَّل بسرعة، ومبنية لتتصدّر جوجل وتحوّل الزوار إلى طلبات.',
       kicker: 'تطوير المواقع الإلكترونية · دبي والإمارات',
       title: 'مواقع <em>تعمل</em> بجدّ مثلك.',
-      sub: 'تصميم مخصّص، للجوال أولاً، ومُهندَس للسرعة. كل موقع نبنيه مهيّأ ليتصدّر جوجل ومبني لتحويل الزوار إلى طلبات، لا لمجرد المظهر الجميل.',
+      sub: 'تصميم مخصّص، للجوال أولاً، ومبني لتحويل الزوار إلى طلبات. لا تدفع شيئاً مقدّماً: تدفع فقط عندما تكون راضياً عن موقعك.',
       primary: 'ابدأ مشروع موقعك',
       secondary: 'قدّر مشروعك',
       intro: {
@@ -138,6 +140,7 @@ export const services: Service[] = [
         label: 'الفرق',
         title: 'مبني ليظهر.<br/><em>مبني ليحوّل.</em>',
         items: [
+          { k: 'بلا مخاطرة', t: 'لا شيء مقدّماً', d: 'بلا دفعة مقدّمة. تدفع فقط عندما تكون راضياً عن موقعك.' },
           { k: 'السرعة', t: 'مُهندَس للسرعة', d: 'مواقع حديثة وخفيفة تُحمَّل بسرعة على أي جوال، لأن كل ثانية انتظار تكلّفك عملاء.' },
           { k: 'الظهور', t: 'مهيّأ لجوجل', d: 'صفحات مخطّطة حول عمليات بحث حقيقية، والسيو التقني محسوم من أول سطر برمجي.' },
           { k: 'الاختيار', t: 'مصمّم لكسب الثقة', d: 'تصميم فاخر وأدلة حقيقية وخطوة تالية واضحة، ليختارك الزائر بدلاً من التبويب التالي.' },
@@ -155,6 +158,7 @@ export const services: Service[] = [
         items: [
           { q: 'كم يستغرق بناء الموقع؟', a: 'يعتمد على النطاق. موقع الأعمال المركّز أسرع بكثير من موقع كبير بحجوزات أو متجر إلكتروني أو ميزات مخصّصة. ستحصل على جدول زمني واضح مع عرض السعر، ويعطيك مُخطِّط المشروع نطاقاً تقريبياً مسبقاً.' },
           { q: 'كم تكلفة الموقع؟', a: 'كل موقع يُسعَّر حسب نطاقه، لذلك لا ننشر أسعاراً موحّدة. أخبرنا باحتياجك وسنرسل لك عرض سعر واضحاً قبل بدء أي عمل.' },
+          { q: 'هل أدفع شيئاً مقدّماً؟', a: 'لا. لا شيء مقدّماً: تدفع فقط عندما تكون راضياً عن موقعك.' },
           { q: 'هل سيكون موقعي جاهزاً للسيو؟', a: 'نعم. السيو مدمج من اليوم الأول: هيكل الصفحات والبيانات الوصفية والسكيما والسرعة وأسس السيو المحلي جزء من كل مشروع، لا إضافة.' },
           { q: 'هل يمكنكم إعادة تصميم موقعي الحالي؟', a: 'نعم. نراجع ما ينجح وما لا ينجح، ونحتفظ بما يستحق، ونحمي ترتيبك الحالي عند الانتقال للموقع الجديد.' },
           { q: 'هل يمكنني تحديث الموقع بنفسي؟', a: 'إن أردت، نعم. نُعدّ إمكانية التعديل للمحتوى الذي يحتاج فريقك لتغييره، ونتولّى الباقي عنك.' },
@@ -307,8 +311,8 @@ export const services: Service[] = [
         'Meta (Facebook & Instagram) ads management for Dubai and UAE businesses. Lead generation campaigns, creative and lead centres that deliver qualified enquiries.',
       kicker: 'Meta Ads · Dubai & UAE',
       title: 'Qualified leads. <em>This month.</em>',
-      sub: 'High-converting Facebook and Instagram campaigns that deliver qualified leads, not tire-kickers. No setup fee, one flat monthly rate, and a full refund if you don’t get a qualified lead in 14 days.',
-      primary: 'Book an ads strategy call',
+      sub: 'Facebook and Instagram campaigns, plus appointment setters who check and call every lead within minutes. No setup fee, and the 14-Day Qualified Lead Guarantee.',
+      primary: 'Get more leads',
       secondary: 'Forecast your leads',
       intro: {
         label: 'Why paid ads',
@@ -320,8 +324,8 @@ export const services: Service[] = [
         sub: 'Campaign strategy, creative, qualification and reporting, managed end to end so you only deal with the leads.',
         items: [
           { icon: 'compass', t: 'Campaign strategy', d: 'Offer, audience and campaign structure planned around your market, margins and capacity.' },
-          { icon: 'image', t: 'Scroll-stopping creative', d: 'Ad creative and copy built around your niche and location, with weekly creative refreshes.' },
-          { icon: 'users', t: 'Meta lead centres', d: 'Lead forms and centres that capture, qualify and deliver homeowner and business leads in real time.' },
+          { icon: 'image', t: 'Ad creative & copy', d: 'Written for your niche and your area, with new creative every week.' },
+          { icon: 'phone', t: 'Lead checks & appointment setters', d: 'Every lead background-checked, then called or WhatsApped within minutes. Only qualified leads are sent to you.' },
           { icon: 'target', t: 'Audience & placement testing', d: 'Feed, Reels and Stories placements tested against your ideal customer, with budget moved to whatever wins.' },
           { icon: 'refresh', t: 'Retargeting', d: 'Stay in front of warm visitors and past enquiries until they are ready to book.' },
           { icon: 'chart', t: 'Pipeline transparency', d: 'Weekly reporting on leads, cost per lead and what turned into revenue.' },
@@ -359,7 +363,7 @@ export const services: Service[] = [
         items: [
           { q: 'How quickly will I see leads?', a: 'Paid campaigns can start bringing in enquiries soon after launch. The first weeks are about learning what converts; from there we optimise weekly toward qualified leads.' },
           { q: 'Why only Meta ads?', a: 'Focus. Your customers spend hours a day on Facebook and Instagram, and Meta’s targeting and lead forms work brilliantly for local, visual and high-ticket services. Doing one platform deeply beats doing several averagely.' },
-          { q: 'What if it doesn’t work?', a: 'If you don’t get a qualified lead in your first 14 days, you get a full refund.' },
+          { q: 'What if it doesn’t work?', a: 'If you don’t get a qualified lead in your first 14 days, we refund our fee in full. A qualified lead has a real intent to go ahead, a budget that fits, and a site visit or appointment agreed for tomorrow or the day after.' },
           { q: 'What ad budget do I need?', a: 'It depends on your market, your customer value and how many leads you can handle. Our Meta Ads calculator helps you model it, and we will recommend a realistic starting budget on our call.' },
           { q: 'Do you create the ads?', a: 'Yes. Strategy, copy and creative production are part of the service, with weekly creative refreshes to keep performance strong.' },
           { q: 'Are there long contracts?', a: 'No. We work month-to-month. Our results keep you, not a contract.' },
@@ -372,8 +376,8 @@ export const services: Service[] = [
         'إدارة إعلانات ميتا (فيسبوك وإنستغرام) للشركات في دبي والإمارات. حملات استقطاب عملاء وتصاميم ومراكز عملاء تجلب طلبات مؤهَّلة.',
       kicker: 'إعلانات ميتا · دبي والإمارات',
       title: 'عملاء مؤهَّلون. <em>هذا الشهر.</em>',
-      sub: 'حملات عالية التحويل على فيسبوك وإنستغرام تجلب عملاء مؤهَّلين لا متصفّحين عابرين. بدون رسوم إعداد، وسعر شهري ثابت، واسترداد كامل إن لم تحصل على عميل مؤهَّل خلال 14 يوماً.',
-      primary: 'احجز مكالمة استراتيجية إعلانات',
+      sub: 'حملات فيسبوك وإنستغرام، مع منسّقي مواعيد يفحصون كل عميل ويتصلون به خلال دقائق. بدون رسوم إعداد، ومع ضمان العميل المؤهَّل خلال 14 يوماً.',
+      primary: 'احصل على عملاء أكثر',
       secondary: 'توقّع عملاءك',
       intro: {
         label: 'لماذا الإعلانات المدفوعة',
@@ -385,8 +389,8 @@ export const services: Service[] = [
         sub: 'استراتيجية الحملات والتصاميم والتأهيل والتقارير، مُدارة بالكامل لتتعامل أنت مع العملاء فقط.',
         items: [
           { icon: 'compass', t: 'استراتيجية الحملات', d: 'العرض والجمهور وهيكل الحملة مخطّطة حول سوقك وهوامشك وقدرتك الاستيعابية.' },
-          { icon: 'image', t: 'تصاميم تلفت الانتباه', d: 'تصاميم ونصوص إعلانية مبنية لتخصصك ومنطقتك، مع تحديث أسبوعي للتصاميم.' },
-          { icon: 'users', t: 'مراكز العملاء على ميتا', d: 'نماذج ومراكز تلتقط طلبات أصحاب المنازل والشركات وتؤهّلها وتسلّمها لحظياً.' },
+          { icon: 'image', t: 'التصاميم والنصوص الإعلانية', d: 'مكتوبة لتخصصك ومنطقتك، مع تصاميم جديدة كل أسبوع.' },
+          { icon: 'phone', t: 'فحص العملاء ومنسّقو المواعيد', d: 'فحص خلفية كل عميل، ثم اتصال أو رسالة واتساب خلال دقائق. لا يصلك إلا العملاء المؤهَّلون.' },
           { icon: 'target', t: 'اختبار الجماهير والمواضع', d: 'نختبر مواضع الصفحة الرئيسية والريلز والقصص على عميلك المثالي، وننقل الميزانية إلى ما ينجح.' },
           { icon: 'refresh', t: 'إعادة الاستهداف', d: 'ابقَ أمام الزوار المهتمين والاستفسارات السابقة حتى يصبحوا جاهزين للحجز.' },
           { icon: 'chart', t: 'شفافية مسار المبيعات', d: 'تقارير أسبوعية عن العملاء وتكلفة العميل وما تحوّل إلى إيرادات.' },
@@ -424,7 +428,7 @@ export const services: Service[] = [
         items: [
           { q: 'متى سأرى العملاء؟', a: 'يمكن أن تبدأ الحملات المدفوعة بجلب الاستفسارات بعد الإطلاق بفترة قصيرة. الأسابيع الأولى لتعلّم ما يحقق التحويل، ثم نحسّن أسبوعياً نحو العملاء المؤهَّلين.' },
           { q: 'لماذا إعلانات ميتا فقط؟', a: 'التركيز. عملاؤك يقضون ساعات يومياً على فيسبوك وإنستغرام، واستهداف ميتا ونماذج الطلب فيها تتفوّق في الخدمات المحلية والمرئية وعالية القيمة. إتقان منصة واحدة بعمق أفضل من إدارة عدة منصات بشكل متوسط.' },
-          { q: 'ماذا لو لم تنجح الحملة؟', a: 'إن لم تحصل على عميل مؤهَّل خلال أول 14 يوماً، تستردّ المبلغ كاملاً.' },
+          { q: 'ماذا لو لم تنجح الحملة؟', a: 'إن لم تحصل على عميل مؤهَّل خلال أول 14 يوماً، نردّ رسومنا كاملة. العميل المؤهَّل لديه نيّة حقيقية للمضي قدماً، وميزانية مناسبة، وموعد زيارة أو لقاء متّفق عليه غداً أو بعد غد.' },
           { q: 'ما الميزانية الإعلانية التي أحتاجها؟', a: 'تعتمد على سوقك وقيمة عميلك وعدد العملاء الذين تستطيع استيعابهم. تساعدك حاسبة إعلانات ميتا على تقديرها، وسنوصي بميزانية بداية واقعية في مكالمتنا.' },
           { q: 'هل تصمّمون الإعلانات؟', a: 'نعم. الاستراتيجية والنصوص وإنتاج التصاميم جزء من الخدمة، مع تحديث أسبوعي للتصاميم للحفاظ على قوة الأداء.' },
           { q: 'هل هناك عقود طويلة؟', a: 'لا. نعمل شهراً بشهر. نتائجنا هي ما يُبقيك معنا، لا العقد.' },

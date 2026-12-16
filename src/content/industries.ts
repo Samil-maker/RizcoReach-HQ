@@ -25,6 +25,109 @@ export interface Industry {
 
 export const industries: Industry[] = [
   {
+    slug: 'interior-design',
+    code: 'INTERIOR',
+    en: {
+      name: 'Interior Design & Fit-Out',
+      short: 'Site visits with homeowners ready to start',
+      audience: 'homeowners',
+      metaTitle: 'Meta Ads for Interior Design Companies in Dubai | RizcoReach',
+      metaDescription:
+        'Facebook and Instagram ads for interior design and fit-out companies in Dubai. Every lead checked and called within minutes, so you only meet homeowners ready for a site visit.',
+      kicker: 'Interior Design & Fit-Out · Dubai & UAE',
+      title: 'Site visits with homeowners <em>ready to start</em>',
+      sub: 'Meta ads for interior designers, with appointment setters who check and call every lead, so you stop chasing people who were only browsing.',
+      quote:
+        'Within 3 weeks we had more inquiries than we could handle. We had to hire two more staff just to manage the volume.',
+      author: 'Maria',
+      role: 'Zero Degree Interior LLC · Dubai',
+      result: '80+ qualified leads per month',
+      niches: [
+        'Residential interior design',
+        'Villa & penthouse interiors',
+        'Fit-out companies',
+        'Kitchen & wardrobe specialists',
+        'Joinery & custom furniture',
+        'Office & commercial interiors',
+        'Renovation & refurbishment',
+        'Turnkey design & build',
+        'Majlis & Arabic interiors',
+        'Lighting & décor studios',
+        'Outdoor living & pergolas',
+        'Home staging',
+      ],
+      mistakes: [
+        {
+          t: 'Portfolio posts that get likes, not leads',
+          d: 'Beautiful project photos earn compliments from other designers. Without an offer and a reason to enquire now, homeowners scroll straight past.',
+        },
+        {
+          t: 'Leads that turn out to be suppliers and job seekers',
+          d: 'Open lead forms attract contractors pitching you, suppliers and people looking for work. Every one of them eats your team’s time.',
+        },
+        {
+          t: 'Calling back too late',
+          d: 'A homeowner who enquires on a Friday night has often messaged other studios by Saturday morning. Speed decides who gets the site visit.',
+        },
+      ],
+      expect: [
+        'Homeowners with a real budget and a project to start',
+        'Site visits agreed for tomorrow or the day after',
+        'Ads built around your best projects and your area',
+        'Weekly reporting on leads, site visits and revenue',
+      ],
+    },
+    ar: {
+      name: 'التصميم الداخلي والتشطيبات',
+      short: 'زيارات موقع مع أصحاب منازل جاهزين للبدء',
+      audience: 'أصحاب المنازل',
+      metaTitle: 'إعلانات ميتا لشركات التصميم الداخلي في دبي | RizcoReach',
+      metaDescription:
+        'إعلانات فيسبوك وإنستغرام لشركات التصميم الداخلي والتشطيبات في دبي. نفحص كل عميل ونتصل به خلال دقائق، فلا تلتقي إلا بأصحاب منازل جاهزين لزيارة الموقع.',
+      kicker: 'التصميم الداخلي والتشطيبات · دبي والإمارات',
+      title: 'زيارات موقع مع أصحاب منازل <em>جاهزين للبدء</em>',
+      sub: 'إعلانات ميتا لمصمّمي الديكور الداخلي، مع منسّقي مواعيد يفحصون كل عميل ويتصلون به، فتتوقّف عن مطاردة من كانوا يتصفّحون فقط.',
+      quote: 'خلال 3 أسابيع وصلتنا استفسارات أكثر مما نستطيع التعامل معه. اضطررنا لتوظيف شخصين إضافيين لإدارة الطلبات.',
+      author: 'ماريا',
+      role: 'Zero Degree Interior LLC · دبي',
+      result: 'أكثر من 80 عميل مؤهَّل شهرياً',
+      niches: [
+        'التصميم الداخلي السكني',
+        'تصميم الفلل والبنتهاوس',
+        'شركات التشطيبات',
+        'متخصصو المطابخ والخزائن',
+        'النجارة والأثاث المخصّص',
+        'تصميم المكاتب والمساحات التجارية',
+        'الترميم والتجديد',
+        'التصميم والتنفيذ المتكامل',
+        'المجالس والتصميم العربي',
+        'استوديوهات الإضاءة والديكور',
+        'المساحات الخارجية والبرجولات',
+        'تجهيز المنازل للعرض',
+      ],
+      mistakes: [
+        {
+          t: 'منشورات أعمال تجلب إعجابات لا عملاء',
+          d: 'صور المشاريع الجميلة تنال إعجاب المصمّمين الآخرين. ودون عرض وسبب للتواصل الآن، يمرّ أصحاب المنازل دون توقّف.',
+        },
+        {
+          t: 'عملاء يتبيّن أنهم موردون وباحثون عن عمل',
+          d: 'نماذج الطلب المفتوحة تجذب مقاولين يعرضون خدماتهم وموردين وباحثين عن عمل. وكل واحد منهم يستهلك وقت فريقك.',
+        },
+        {
+          t: 'الاتصال بعد فوات الأوان',
+          d: 'صاحب المنزل الذي يتواصل ليلة الجمعة غالباً ما يكون قد راسل استوديوهات أخرى بحلول صباح السبت. السرعة تحدّد من يحصل على زيارة الموقع.',
+        },
+      ],
+      expect: [
+        'أصحاب منازل لديهم ميزانية حقيقية ومشروع للبدء',
+        'زيارات موقع متّفق عليها غداً أو بعد غد',
+        'إعلانات مبنية حول أفضل مشاريعك ومنطقتك',
+        'تقارير أسبوعية عن العملاء وزيارات الموقع والإيرادات',
+      ],
+    },
+  },
+  {
     slug: 'construction-home-improvement',
     code: 'BUILD',
     en: {

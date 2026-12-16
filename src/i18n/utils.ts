@@ -18,6 +18,12 @@ export const SITE = {
   },
 };
 
+/** WhatsApp link with a ready-typed first message, so starting the chat is one tap. */
+export const waLink = (lang: Lang = 'en', text?: string) =>
+  `${SITE.whatsapp}?text=${encodeURIComponent(
+    text ?? (lang === 'ar' ? 'مرحباً RizcoReach، أريد عملاء أكثر لعملي.' : 'Hi RizcoReach, I’d like more leads for my business.'),
+  )}`;
+
 /** getStaticPaths helper: one entry for English (root) and one for Arabic (/ar). */
 export function localeStaticPaths() {
   return [

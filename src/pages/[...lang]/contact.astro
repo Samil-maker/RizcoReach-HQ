@@ -3,7 +3,7 @@ import Base from '../../layouts/Base.astro';
 import ContactForm from '../../components/ContactForm.astro';
 import Icon from '../../components/Icon.astro';
 import { split } from '../../lib/split';
-import { localeStaticPaths, SITE, type Lang } from '../../i18n/utils';
+import { localeStaticPaths, SITE, waLink, type Lang } from '../../i18n/utils';
 import { contact } from '../../content/contact';
 
 export const getStaticPaths = localeStaticPaths;
@@ -37,7 +37,7 @@ const schema = [
               </a>
             </li>
             <li>
-              <a href={SITE.whatsapp} target="_blank" rel="noopener" class="ct__link" data-cursor-link>
+              <a href={waLink(lang)} target="_blank" rel="noopener" class="ct__link" data-cursor-link>
                 <span class="ct__ico"><Icon name="whatsapp" size={18} /></span>
                 <span><span class="label">{c.whatsapp}</span><span class="ct__val ltr">{SITE.phoneDisplay}</span></span>
               </a>

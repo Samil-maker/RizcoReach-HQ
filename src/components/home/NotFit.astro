@@ -6,14 +6,15 @@ import type { Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '11' } = Astro.props;
 const c = home[lang].notfit;
 ---
 
 <section class="nf section" aria-labelledby="nf-title">
   <div class="container">
-    <SectionHead label={c.label} idx="11" title={c.title} sub={c.sub} id="nf-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} sub={c.sub} id="nf-title" />
     <ul class="nf__grid" role="list">
       {
         c.items.map((it, i) => (

@@ -13,6 +13,7 @@ import Industries from '../../components/home/Industries.astro';
 import About from '../../components/home/About.astro';
 import NotFit from '../../components/home/NotFit.astro';
 import Faq from '../../components/Faq.astro';
+import Offer from '../../components/home/Offer.astro';
 import { localeStaticPaths, type Lang } from '../../i18n/utils';
 import { home } from '../../content/home';
 
@@ -24,15 +25,17 @@ const c = home[lang];
 <Base lang={lang} title={c.meta.title} description={c.meta.description} path="/">
   <Hero lang={lang} />
   <Marquee lang={lang} />
+  <!-- Proof first, then the pain, the system, the offer and the guarantee. -->
+  <Results lang={lang} idx="01" />
   <Manifesto lang={lang} />
-  <Services lang={lang} />
-  <Pillars lang={lang} />
-  <Method lang={lang} />
-  <Results lang={lang} />
-  <Cases lang={lang} />
-  <ToolsTeaser lang={lang} />
-  <Industries lang={lang} />
-  <About lang={lang} />
-  <NotFit lang={lang} />
+  <Pillars lang={lang} idx="02" />
+  <Method lang={lang} idx="03" />
+  <Offer lang={lang} idx="04" />
+  <Cases lang={lang} idx="05" />
+  <Services lang={lang} idx="06" />
+  <ToolsTeaser lang={lang} idx="07" />
+  <Industries lang={lang} idx="08" />
+  <About lang={lang} idx="09" idx2="10" />
+  <NotFit lang={lang} idx="11" />
   <Faq lang={lang} label={c.faq.label} title={c.faq.title} items={c.faq.items} idx="12" more={c.faq.more} moreCta={c.faq.moreCta} />
 </Base>

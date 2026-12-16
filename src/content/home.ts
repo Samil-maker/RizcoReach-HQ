@@ -1,3 +1,17 @@
+import { offer, qualifiedAction } from './offer';
+
+const verified = (lang: 'en' | 'ar', words: string[]) => {
+  const o = offer[lang];
+  const action = qualifiedAction(lang);
+  return {
+    label: o.system.label,
+    title: o.system.title,
+    steps: o.system.steps.map((st, i) => ({ word: words[i], t: st.t, d: typeof st.d === 'function' ? st.d(action) : st.d })),
+    outcomeLabel: o.guarantee.defLabel,
+    outcome: o.guarantee.def(action),
+  };
+};
+
 export const brands = [
   { name: 'MD Decor', en: 'Interior Design', ar: 'تصميم داخلي' },
   { name: 'Interiofy Dubai', en: 'Architect & Design', ar: 'عمارة وتصميم' },
@@ -36,12 +50,12 @@ const en = {
   hero: {
     label: 'Meta Ads Agency · Dubai, UAE',
     title: ['Meta ads that', 'bring <em>buyers</em>,', 'not browsers.'],
-    sub: 'We run your Facebook and Instagram ads end to end, from the offer and the creative to lead forms that filter out time-wasters. All you do is answer the enquiries.',
+    sub: 'We run your Facebook and Instagram ads, then our appointment setters check and call every lead within minutes. Only genuine, ready-to-book leads reach you.',
     primary: 'Get more leads',
     secondary: 'Forecast your leads',
     secondaryHref: '/tools/meta-ads-calculator',
     secondaryIcon: 'target',
-    points: ['No setup fee', 'One flat monthly rate', 'Qualified lead in 14 days or a full refund'],
+    points: ['No setup fee', 'Every lead called within minutes', '14-Day Qualified Lead Guarantee'],
     stats: [
       { value: '200', suffix: '+', label: 'Businesses served' },
       { value: '4.9', suffix: '★', label: 'Rated on Google' },
@@ -64,8 +78,8 @@ const en = {
         key: 'ads',
         tag: 'The flagship',
         name: 'Meta Ads',
-        desc: 'High-converting Facebook and Instagram campaigns that deliver qualified leads, not tire-kickers. We handle the offer, the creative and the lead centre, so all you do is answer the enquiries.',
-        bullets: ['Lead generation campaigns', 'Weekly creative refreshes', 'Meta lead centres that qualify', 'Full pipeline transparency'],
+        desc: 'Facebook and Instagram campaigns plus appointment setters who check and call every lead within minutes, so you only speak to people who are ready to book.',
+        bullets: ['Lead generation campaigns', 'New creative every week', 'Every lead checked and called', '14-Day Qualified Lead Guarantee'],
         cta: 'Explore Meta Ads',
         href: '/services/meta-ads',
       },
@@ -99,8 +113,8 @@ const en = {
         d: 'Most ads say “we do interiors” and hope for the best. We build an offer around what your customers actually want, with a reason to act now, so the right people stop scrolling and enquire.',
       },
       {
-        t: 'Leads filtered before they reach you',
-        d: 'Lead forms and Meta lead centres that ask the right questions, so time-wasters drop out and your team only talks to people with a real budget and a real project.',
+        t: 'Every lead called while it’s hot',
+        d: 'Someone who enquires is ready to talk now. Leave it a few hours and they have often moved on to the next company. Our setters call every genuine lead within minutes.',
       },
       {
         t: 'Fresh creative, every week',
@@ -108,29 +122,7 @@ const en = {
       },
     ],
   },
-  method: {
-    label: 'The RizcoReach Method',
-    title: 'Three steps to a pipeline<br/>that never <em>runs dry.</em>',
-    steps: [
-      {
-        word: 'Attract',
-        t: 'Attract',
-        d: 'Scroll-stopping Facebook and Instagram ads built around an offer your customers can’t ignore, aimed at the exact people and areas you serve.',
-      },
-      {
-        word: 'Qualify',
-        t: 'Qualify',
-        d: 'Meta lead centres and smart forms that filter out time-wasters and send ready-to-buy leads straight to your team, in real time.',
-      },
-      {
-        word: 'Scale',
-        t: 'Scale',
-        d: 'We track every lead to revenue, refresh the creative weekly and put more budget behind what works. Want those leads to convert even better? We pair the ads with a website built to close.',
-      },
-    ],
-    outcomeLabel: 'The outcome',
-    outcome: 'A steady stream of qualified enquiries from Facebook and Instagram, every week. No slow months, no guessing where your next customer comes from.',
-  },
+  method: verified('en', ['Verify', 'Call', 'Deliver']),
   results: {
     label: 'Client results',
     title: 'Let the results<br/><em>do the talking.</em>',
@@ -173,16 +165,16 @@ const en = {
       { tag: 'Flooring · Lead centre', t: 'Inside the lead centre behind 60+ successful flooring projects', d: 'The structure that captures, qualifies and delivers homeowner leads straight to the team. No cold outreach, no wasted follow-ups.', stats: [{ v: '100', l: 'Leads generated' }, { v: '60+', l: 'Successful projects' }] },
     ],
     play: 'Play case study',
-    cta: 'Get a campaign plan for your business',
+    cta: 'Get more leads',
   },
   tools: {
     label: 'Free growth tools',
     title: 'Useful before<br/><em>you even call us.</em>',
-    sub: 'The same tools we use to scope projects, free for you. Audit your website, model what page one is worth, plan your ad budget and scope your new site.',
+    sub: 'Start with the Meta Ads calculator: see how many leads your budget could bring in. The rest are here if you need them.',
     items: [
+      { key: 'ads', t: 'Meta Ads Calculator', d: 'Forecast leads, cost per lead and ROAS from your budget.', href: '/tools/meta-ads-calculator', icon: 'target', cta: 'Forecast' },
       { key: 'audit', t: 'Website Audit', d: 'Instant SEO, speed and conversion check for any URL.', href: '/tools/website-audit', icon: 'gauge', cta: 'Run audit' },
       { key: 'seo', t: 'SEO Revenue Calculator', d: 'See what ranking on page one is worth to your business.', href: '/tools/seo-calculator', icon: 'trending', cta: 'Calculate' },
-      { key: 'ads', t: 'Meta Ads Calculator', d: 'Forecast leads, cost per lead and ROAS from your budget.', href: '/tools/meta-ads-calculator', icon: 'target', cta: 'Forecast' },
       { key: 'est', t: 'Website Project Estimator', d: 'Scope pages, features and timeline for your new website.', href: '/tools/website-estimator', icon: 'sliders', cta: 'Plan my site' },
     ],
   },
@@ -208,8 +200,8 @@ const en = {
     title: 'Simple start.<br/><em>Serious results.</em>',
     sub: 'Getting started takes 15 minutes. From there, we handle the offer, the creative, the launch and the optimisation.',
     steps: [
-      { t: 'Fill out the inquiry form', d: 'Tell us about your business, how you get customers today and your goals. It takes about 3 minutes.' },
-      { t: 'Discovery call (30 min)', d: 'An honest conversation to understand where you are today. No pitch, no pressure. Just finding out if we’re the right fit.' },
+      { t: 'Tell us about your business', d: 'A short form that takes about a minute.' },
+      { t: 'Pick a time for your call', d: 'Choose a 30-minute slot that suits you, straight after the form. No pitch, no pressure. Just finding out if we’re the right fit.' },
       { t: 'Campaign plan', d: 'We look at your market, your offer and what your competitors are running, then map the angle, the creative and the lead form, at one flat monthly rate.' },
       { t: 'Launch and scale', d: 'Campaigns go live with tracking in place and leads go straight to your team. We refresh the creative weekly and scale what works.' },
     ],
@@ -235,9 +227,13 @@ const en = {
     items: [
       { q: 'What industries do you work with?', a: 'Ambitious SMEs across construction and home improvement, IT and software, healthcare and clinics, fitness and pilates, corporate services and accounting, landscaping, permanent makeup and aesthetics, and professional B2B services. If you are a growing UAE business that needs more qualified leads, we can likely help.' },
       { q: 'Why Meta ads?', a: 'Your customers spend hours a day on Facebook and Instagram. Meta’s targeting puts your offer in front of the exact people and areas that buy from you, and its lead forms let them enquire in a couple of taps. For local, visual and high-ticket services in the UAE, it is the fastest way to a steady flow of leads.' },
-      { q: 'How quickly will I see leads?', a: 'Campaigns can start bringing in enquiries soon after launch. The first weeks are about learning what converts, and from there we optimise weekly toward qualified leads. If you don’t get a qualified lead in your first 14 days, you get a full refund.' },
+      { q: 'What counts as a qualified lead?', a: 'Someone with a real intent to go ahead, a budget that matches what they are asking for, and a site visit or appointment agreed for tomorrow or the day after. For a fit-out company that means a site visit; for a salon or clinic, a booked appointment.' },
+      { q: 'How fast do you call my leads?', a: 'Within minutes, usually 5 to 6. First we run a quick background check on the lead with AI tools and platforms like LinkedIn, then our appointment setters call or WhatsApp them to confirm their project, budget and timing.' },
+      { q: 'How do I receive the leads?', a: 'On WhatsApp or by email, whichever you prefer. You only get the people who passed the check and the call.' },
+      { q: 'How quickly will I see leads?', a: 'Campaigns can start bringing in enquiries soon after launch. The first weeks are about learning what converts, and from there we optimise weekly toward qualified leads. If you don’t get a qualified lead in your first 14 days, we refund our fee in full.' },
       { q: 'How much does it cost?', a: 'One flat monthly rate, with no setup fee and no lock-in contract. Your ad budget is separate from our fee. The rate depends on your market and goals, and we confirm it on our first call before any work begins.' },
-      { q: 'Do you create the ads?', a: 'Yes. Strategy, copy and creative production are all part of the service, with weekly creative refreshes to keep performance strong.' },
+      { q: 'Do I need a website?', a: 'No. Meta lead forms let people enquire without leaving Facebook or Instagram. If a website would help your ads convert, we can build one too.' },
+      { q: 'Do you create the ads?', a: 'Yes. Strategy, copy and creative production are all part of the service, with new creative every week to keep performance strong.' },
       { q: 'What does onboarding look like?', a: 'After our strategy call we agree your offer, collect your brand assets and set up your ad account, tracking and lead forms. You approve the ads before anything goes live. Then we launch and report on leads, cost per lead and what turned into revenue.' },
       { q: 'Do you still build websites and do SEO?', a: 'Yes. Many clients pair their ads with a website built to convert, and SEO that keeps bringing in enquiries over time. We build fast, custom, mobile-first websites in English and Arabic.' },
     ],
@@ -253,12 +249,12 @@ const ar: typeof en = {
   hero: {
     label: 'وكالة إعلانات ميتا · دبي، الإمارات',
     title: ['إعلانات ميتا', 'تجلب <em>مشترين،</em>', 'لا متصفّحين.'],
-    sub: 'ندير إعلاناتك على فيسبوك وإنستغرام من البداية إلى النهاية، من العرض والتصاميم إلى نماذج طلب تستبعد غير الجادّين. وكل ما عليك هو الردّ على الطلبات.',
+    sub: 'ندير إعلاناتك على فيسبوك وإنستغرام، ثم يفحص منسّقو المواعيد لدينا كل عميل ويتصلون به خلال دقائق. لا يصلك إلا العملاء الحقيقيون الجاهزون للحجز.',
     primary: 'احصل على عملاء أكثر',
     secondary: 'توقّع عدد عملائك',
     secondaryHref: '/tools/meta-ads-calculator',
     secondaryIcon: 'target',
-    points: ['بدون رسوم إعداد', 'سعر شهري ثابت', 'عميل مؤهَّل خلال 14 يوماً أو استرداد كامل'],
+    points: ['بدون رسوم إعداد', 'اتصال بكل عميل خلال دقائق', 'ضمان العميل المؤهَّل خلال 14 يوماً'],
     stats: [
       { value: '200', suffix: '+', label: 'عميل خدمناه' },
       { value: '4.9', suffix: '★', label: 'تقييمنا على جوجل' },
@@ -281,8 +277,8 @@ const ar: typeof en = {
         key: 'ads',
         tag: 'خدمتنا الرئيسية',
         name: 'إعلانات ميتا',
-        desc: 'حملات عالية التحويل على فيسبوك وإنستغرام تجلب عملاء مؤهَّلين لا متصفّحين عابرين. نتولّى العرض والتصاميم ومركز العملاء، وكل ما عليك هو الردّ على الطلبات.',
-        bullets: ['حملات استقطاب العملاء', 'تحديث أسبوعي للتصاميم الإعلانية', 'مراكز عملاء على ميتا تؤهّل الطلبات', 'شفافية كاملة في مسار المبيعات'],
+        desc: 'حملات فيسبوك وإنستغرام مع منسّقي مواعيد يفحصون كل عميل ويتصلون به خلال دقائق، فلا تتحدّث إلا مع من هم جاهزون للحجز.',
+        bullets: ['حملات استقطاب العملاء', 'تصاميم جديدة كل أسبوع', 'فحص كل عميل والاتصال به', 'ضمان العميل المؤهَّل خلال 14 يوماً'],
         cta: 'اكتشف إعلانات ميتا',
         href: '/services/meta-ads',
       },
@@ -316,8 +312,8 @@ const ar: typeof en = {
         d: 'معظم الإعلانات تقول "نحن نصمّم الديكور" وتنتظر. نبني عرضاً حول ما يريده عملاؤك فعلاً، مع سبب للتحرّك الآن، فيتوقّف الأشخاص المناسبون عن التمرير ويتواصلون.',
       },
       {
-        t: 'عملاء مُصفَّون قبل أن يصلوا إليك',
-        d: 'نماذج طلب ومراكز عملاء على ميتا تطرح الأسئلة الصحيحة، فيخرج غير الجادّين ويتحدّث فريقك فقط مع من لديهم ميزانية حقيقية ومشروع حقيقي.',
+        t: 'اتصال بكل عميل وهو متحمّس',
+        d: 'من يتواصل معك جاهز للحديث الآن. اتركه بضع ساعات وغالباً ما ينتقل إلى الشركة التالية. فريقنا يتصل بكل عميل حقيقي خلال دقائق.',
       },
       {
         t: 'تصاميم جديدة كل أسبوع',
@@ -325,17 +321,7 @@ const ar: typeof en = {
       },
     ],
   },
-  method: {
-    label: 'منهجية RizcoReach',
-    title: 'ثلاث خطوات لتدفّق عملاء<br/><em>لا يتوقّف.</em>',
-    steps: [
-      { word: 'الجذب', t: 'الجذب', d: 'إعلانات على فيسبوك وإنستغرام تلفت الانتباه، مبنية حول عرض لا يستطيع عملاؤك تجاهله، وموجّهة إلى الأشخاص والمناطق التي تخدمها بالضبط.' },
-      { word: 'التأهيل', t: 'التأهيل', d: 'مراكز عملاء على ميتا ونماذج ذكية تستبعد غير الجادّين وترسل العملاء الجاهزين للشراء مباشرة إلى فريقك، لحظة بلحظة.' },
-      { word: 'التوسّع', t: 'التوسّع', d: 'نتتبّع كل عميل حتى الإيراد، ونجدّد التصاميم أسبوعياً، ونضع ميزانية أكبر خلف ما ينجح. تريد أن تتحوّل الطلبات بشكل أفضل؟ نضيف موقعاً مبنياً لإغلاق الصفقات.' },
-    ],
-    outcomeLabel: 'النتيجة',
-    outcome: 'تدفّق ثابت من الطلبات المؤهَّلة من فيسبوك وإنستغرام كل أسبوع. لا أشهر هادئة، ولا تخمين من أين سيأتي عميلك التالي.',
-  },
+  method: verified('ar', ['التحقّق', 'الاتصال', 'التسليم']),
   results: {
     label: 'نتائج العملاء',
     title: 'دع النتائج<br/><em>تتحدث عنّا.</em>',
@@ -378,16 +364,16 @@ const ar: typeof en = {
       { tag: 'أرضيات · مركز العملاء', t: 'داخل مركز العملاء وراء أكثر من 60 مشروع أرضيات ناجح', d: 'الهيكل الذي يلتقط طلبات أصحاب المنازل ويؤهّلها ويسلّمها مباشرة للفريق. بلا تواصل بارد ولا متابعات مهدرة.', stats: [{ v: '100', l: 'عميل' }, { v: '+60', l: 'مشروع ناجح' }] },
     ],
     play: 'تشغيل دراسة الحالة',
-    cta: 'احصل على خطة حملة لعملك',
+    cta: 'احصل على عملاء أكثر',
   },
   tools: {
     label: 'أدوات نموّ مجانية',
     title: 'مفيدة حتى<br/><em>قبل أن تتصل بنا.</em>',
-    sub: 'الأدوات نفسها التي نستخدمها لتقدير المشاريع، مجاناً لك. افحص موقعك، واحسب قيمة الصفحة الأولى، وخطّط ميزانية إعلاناتك، وحدّد نطاق موقعك الجديد.',
+    sub: 'ابدأ بحاسبة إعلانات ميتا: اعرف كم عميلاً يمكن أن تجلبه ميزانيتك. وبقية الأدوات هنا إن احتجتها.',
     items: [
+      { key: 'ads', t: 'حاسبة إعلانات ميتا', d: 'توقّع العملاء وتكلفة العميل والعائد من ميزانيتك.', href: '/tools/meta-ads-calculator', icon: 'target', cta: 'توقّع' },
       { key: 'audit', t: 'فحص الموقع الإلكتروني', d: 'فحص فوري للسيو والسرعة والتحويل لأي رابط.', href: '/tools/website-audit', icon: 'gauge', cta: 'ابدأ الفحص' },
       { key: 'seo', t: 'حاسبة عائد السيو', d: 'اعرف قيمة تصدّر الصفحة الأولى لعملك.', href: '/tools/seo-calculator', icon: 'trending', cta: 'احسب' },
-      { key: 'ads', t: 'حاسبة إعلانات ميتا', d: 'توقّع العملاء وتكلفة العميل والعائد من ميزانيتك.', href: '/tools/meta-ads-calculator', icon: 'target', cta: 'توقّع' },
       { key: 'est', t: 'مُخطِّط مشروع الموقع', d: 'حدّد الصفحات والميزات والجدول الزمني لموقعك الجديد.', href: '/tools/website-estimator', icon: 'sliders', cta: 'خطّط موقعي' },
     ],
   },
@@ -413,8 +399,8 @@ const ar: typeof en = {
     title: 'بداية بسيطة.<br/><em>نتائج جادّة.</em>',
     sub: 'البدء يستغرق 15 دقيقة. بعدها نتولّى العرض والتصاميم والإطلاق والتحسين.',
     steps: [
-      { t: 'املأ نموذج الطلب', d: 'أخبرنا عن عملك وكيف تحصل على العملاء اليوم وأهدافك. يستغرق نحو 3 دقائق.' },
-      { t: 'مكالمة استكشافية (30 دقيقة)', d: 'محادثة صريحة لفهم وضعك الحالي. بلا عروض بيع ولا ضغط، فقط لنعرف إن كنا الخيار المناسب.' },
+      { t: 'حدّثنا عن عملك', d: 'نموذج قصير يستغرق نحو دقيقة.' },
+      { t: 'اختر موعد مكالمتك', d: 'اختر موعداً لمدة 30 دقيقة يناسبك بعد النموذج مباشرة. بلا عروض بيع ولا ضغط، فقط لنعرف إن كنا الخيار المناسب.' },
       { t: 'خطة الحملة', d: 'ندرس سوقك وعرضك وما يعلنه منافسوك، ثم نرسم الزاوية والتصاميم ونموذج الطلب، بسعر شهري ثابت.' },
       { t: 'الإطلاق والتوسّع', d: 'تنطلق الحملات مع التتبّع، وتصل الطلبات مباشرة إلى فريقك. نجدّد التصاميم أسبوعياً ونوسّع ما ينجح.' },
     ],
@@ -440,9 +426,13 @@ const ar: typeof en = {
     items: [
       { q: 'مع أي القطاعات تعملون؟', a: 'نعمل مع الشركات الصغيرة والمتوسطة الطموحة في المقاولات وتحسين المنازل، وتقنية المعلومات والبرمجيات، والرعاية الصحية والعيادات، واللياقة والبيلاتس، وخدمات الشركات والمحاسبة، وتنسيق الحدائق، والمكياج الدائم والتجميل، والخدمات المهنية. إن كنت شركة نامية في الإمارات تحتاج عملاء مؤهَّلين أكثر، فغالباً نستطيع مساعدتك.' },
       { q: 'لماذا إعلانات ميتا؟', a: 'عملاؤك يقضون ساعات يومياً على فيسبوك وإنستغرام. استهداف ميتا يضع عرضك أمام الأشخاص والمناطق التي تشتري منك بالضبط، ونماذج الطلب تتيح لهم التواصل بلمستين. وللخدمات المحلية والمرئية وعالية القيمة في الإمارات، هي أسرع طريق إلى تدفّق ثابت من العملاء.' },
-      { q: 'متى سأرى العملاء؟', a: 'يمكن أن تبدأ الحملات بجلب الطلبات بعد الإطلاق بوقت قصير. الأسابيع الأولى لتعلّم ما يحقق التحويل، ثم نحسّن أسبوعياً نحو العملاء المؤهَّلين. وإن لم تحصل على عميل مؤهَّل خلال أول 14 يوماً، تستردّ المبلغ كاملاً.' },
+      { q: 'من هو العميل المؤهَّل؟', a: 'شخص لديه نيّة حقيقية للمضي قدماً، وميزانية تناسب ما يطلبه، ووافق على زيارة موقع أو موعد غداً أو بعد غد. لشركة التشطيبات يعني ذلك زيارة موقع، وللصالون أو العيادة موعداً محجوزاً.' },
+      { q: 'متى تتصلون بعملائي؟', a: 'خلال دقائق، غالباً خلال 5 إلى 6 دقائق. نجري أولاً فحصاً سريعاً لخلفية العميل بأدوات الذكاء الاصطناعي ومنصات مثل لينكدإن، ثم يتصل به منسّقو المواعيد أو يراسلونه عبر واتساب للتأكد من مشروعه وميزانيته وتوقيته.' },
+      { q: 'كيف أستلم العملاء؟', a: 'عبر واتساب أو البريد الإلكتروني، كما تفضّل. لا يصلك إلا من اجتاز الفحص والمكالمة.' },
+      { q: 'متى سأرى العملاء؟', a: 'يمكن أن تبدأ الحملات بجلب الطلبات بعد الإطلاق بوقت قصير. الأسابيع الأولى لتعلّم ما يحقق التحويل، ثم نحسّن أسبوعياً نحو العملاء المؤهَّلين. وإن لم تحصل على عميل مؤهَّل خلال أول 14 يوماً، نردّ رسومنا كاملة.' },
       { q: 'كم التكلفة؟', a: 'سعر شهري ثابت، بدون رسوم إعداد وبلا عقود ملزمة. ميزانيتك الإعلانية منفصلة عن رسومنا. يعتمد السعر على سوقك وأهدافك، ونؤكّده في مكالمتنا الأولى قبل بدء أي عمل.' },
-      { q: 'هل تصمّمون الإعلانات؟', a: 'نعم. الاستراتيجية وكتابة الإعلانات وإنتاج التصاميم كلها جزء من الخدمة، مع تحديث أسبوعي للتصاميم للحفاظ على قوة الأداء.' },
+      { q: 'هل أحتاج إلى موقع إلكتروني؟', a: 'لا. نماذج الطلب في ميتا تتيح للناس التواصل دون مغادرة فيسبوك أو إنستغرام. وإن كان الموقع سيساعد إعلاناتك على التحويل، يمكننا بناؤه أيضاً.' },
+      { q: 'هل تصمّمون الإعلانات؟', a: 'نعم. الاستراتيجية وكتابة الإعلانات وإنتاج التصاميم كلها جزء من الخدمة، مع تصاميم جديدة كل أسبوع للحفاظ على قوة الأداء.' },
       { q: 'كيف تبدو مرحلة البدء؟', a: 'بعد مكالمة الاستراتيجية نتفق على عرضك، ونجمع أصول علامتك، ونُعدّ حسابك الإعلاني والتتبّع ونماذج الطلب. توافق على الإعلانات قبل أن يُنشر أي شيء، ثم نطلق الحملات ونقدّم تقارير عن العملاء وتكلفة العميل وما تحوّل إلى إيرادات.' },
       { q: 'هل ما زلتم تبنون المواقع وتقدّمون السيو؟', a: 'نعم. كثير من العملاء يجمعون بين الإعلانات وموقع مبني للتحويل، وسيو يواصل جلب الطلبات مع الوقت. نبني مواقع سريعة ومخصّصة للجوال أولاً بالعربية والإنجليزية.' },
     ],
