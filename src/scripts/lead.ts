@@ -29,3 +29,22 @@ export function normalizeUrl(v: string): string | null {
     return null;
   }
 }
+
+const PREFILL_KEY = 'rr_lead';
+
+/** Saved after the contact form so the booking step on the thank-you page doesn't ask again. */
+export function savePrefill(data: Record<string, string>) {
+  try {
+    sessionStorage.setItem(PREFILL_KEY, JSON.stringify(data));
+  } catch {
+    /* private mode: the booking widget just asks for the details */
+  }
+}
+
+export function readPrefill(): Record<string, string> {
+  try {
+    return JSON.parse(sessionStorage.getItem(PREFILL_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}

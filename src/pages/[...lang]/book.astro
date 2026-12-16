@@ -1,0 +1,66 @@
+---
+/** Book a strategy call directly (for emails, WhatsApp and anyone who'd rather pick a time than fill a form). */
+import Base from '../../layouts/Base.astro';
+import BookingWidget from '../../components/BookingWidget.astro';
+import { split } from '../../lib/split';
+import { localeStaticPaths, type Lang } from '../../i18n/utils';
+
+export const getStaticPaths = localeStaticPaths;
+const { lang } = Astro.props as { lang: Lang };
+const t = {
+  en: {
+    title: 'Book a strategy call | RizcoReach',
+    description: 'Pick a time for a 30-minute strategy call with RizcoReach, the Meta Ads agency in Dubai.',
+    kicker: 'Book a call',
+    h: 'Pick a time that <em>suits you.</em>',
+    sub: 'A 30-minute call about your business and how many qualified leads you could get. No setup fee, and the 14-Day Qualified Lead Guarantee if we work together.',
+  },
+  ar: {
+    title: 'احجز مكالمة استراتيجية | RizcoReach',
+    description: 'اختر موعداً لمكالمة استراتيجية لمدة 30 دقيقة مع RizcoReach، وكالة إعلانات ميتا في دبي.',
+    kicker: 'احجز مكالمة',
+    h: 'اختر الموعد <em>الذي يناسبك.</em>',
+    sub: 'مكالمة لمدة 30 دقيقة عن عملك وعدد العملاء المؤهَّلين الذين يمكنك الحصول عليهم. بدون رسوم إعداد، ومع ضمان العميل المؤهَّل خلال 14 يوماً إن عملنا معاً.',
+  },
+}[lang];
+---
+
+<Base lang={lang} title={t.title} description={t.description} path="/book" noindex hideFooterCta>
+  <section class="bkp">
+    <div class="container bkp__inner">
+      <header class="bkp__head">
+        <p class="label label--line">{t.kicker}</p>
+        <h1 class="h1 bkp__title" set:html={split(t.h)} />
+        <p class="lead">{t.sub}</p>
+      </header>
+      <BookingWidget lang={lang} source="book" />
+    </div>
+  </section>
+</Base>
+
+<style>
+  .bkp {
+    padding-top: calc(var(--nav-h) + clamp(40px, 6vw, 88px));
+    padding-bottom: var(--section);
+    background:
+      radial-gradient(60% 50% at 50% 0%, rgb(255 255 255 / 0.08), transparent 65%),
+      var(--bg);
+  }
+  .bkp__inner {
+    display: grid;
+    gap: clamp(28px, 4vw, 48px);
+  }
+  .bkp__head {
+    display: grid;
+    gap: 18px;
+    max-width: 760px;
+  }
+  .bkp__title :global(em .wi) {
+    background: linear-gradient(172deg, #fff 0%, #e4e4e4 30%, #8f8f8f 52%, #f5f5f5 70%, #b9b9b9 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    padding-block-end: 0.2em;
+    margin-block-end: -0.2em;
+  }
+</style>

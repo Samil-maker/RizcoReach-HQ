@@ -1,0 +1,439 @@
+---
+/** Strategy-call booking (our own scheduler, no Calendly). Logic: src/scripts/booking.ts. */
+import Icon from './Icon.astro';
+import { booking } from '../content/booking';
+import { SITE, type Lang } from '../i18n/utils';
+
+interface Props {
+  lang: Lang;
+  /** Where it's shown, for the lead notification: "thankyou" or "book". */
+  source?: string;
+}
+const { lang, source = 'book' } = Astro.props;
+const t = booking[lang];
+---
+
+<div class="bk" data-booking data-lang={lang} data-source={source} data-wa={SITE.whatsapp} data-i18n={JSON.stringify(t)} data-step="pick">
+  <aside class="bk__info">
+    <div class="bk__brand">
+      <img src="/brand/mark-80.webp" alt="" width="36" height="36" />
+      <span class="label">{t.brand}</span>
+    </div>
+    <h2 class="bk__title">{t.title}</h2>
+    <ul class="bk__meta" role="list">
+      <li><Icon name="clock" size={17} />{t.duration}</li>
+      <li><Icon name="phone" size={17} />{t.how}</li>
+      <li><Icon name="globe" size={17} />{t.tz}</li>
+    </ul>
+    <p class="bk__desc small">{t.desc}</p>
+    <p class="bk__picked" data-bk-picked hidden>
+      <Icon name="calendar" size={17} /><span data-bk-picked-text></span>
+    </p>
+  </aside>
+
+  <div class="bk__main">
+    <p class="sr-only" aria-live="polite" data-bk-status></p>
+
+    <!-- 1. Day and time -->
+    <div class="bk__pick" data-bk-step="pick">
+      <div class="bk__cal">
+        <p class="bk__head-label label">{t.pickTime}</p>
+        <div class="bk__cal-head">
+          <button type="button" class="bk__nav" data-bk-prev aria-label={t.prevMonth}><Icon name="arrow-left" size={16} class="flip-rtl" /></button>
+          <p class="bk__month" data-bk-month aria-live="polite"></p>
+          <button type="button" class="bk__nav" data-bk-next aria-label={t.nextMonth}><Icon name="arrow-right" size={16} class="flip-rtl" /></button>
+        </div>
+        <div class="bk__dow" data-bk-dow aria-hidden="true"></div>
+        <div class="bk__days" data-bk-days></div>
+        <p class="bk__state small" data-bk-state>{t.loading}</p>
+        <p class="bk__pick-error small" data-bk-pick-error role="alert"></p>
+      </div>
+      <div class="bk__times">
+        <p class="bk__date" data-bk-date-label>{t.pickDay}</p>
+        <div class="bk__list" data-bk-times></div>
+      </div>
+    </div>
+
+    <!-- 2. Details -->
+    <form class="bk__form" data-bk-step="details" data-bk-form novalidate hidden>
+      <button type="button" class="bk__back" data-bk-back>
+        <Icon name="arrow-left" size={15} class="flip-rtl" />{t.back}
+      </button>
+      <h3 class="bk__form-title">{t.detailsTitle}</h3>
+      <p class="bk__when"><Icon name="calendar" size={16} /><span data-bk-when></span></p>
+      <div class="bk__fields">
+        <div class="field">
+          <label class="field__label" for="bk-name">{t.name} *</label>
+          <input class="input" id="bk-name" name="name" type="text" autocomplete="name" required />
+          <p class="field__error" data-err="name"></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="bk-email">{t.email} *</label>
+          <input class="input ltr" id="bk-email" name="email" type="email" autocomplete="email" inputmode="email" required />
+          <p class="field__error" data-err="email"></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="bk-phone">{t.phone} *</label>
+          <input class="input ltr" id="bk-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+971 5X XXX XXXX" required />
+          <p class="field__error" data-err="phone"></p>
+        </div>
+        <div class="field">
+          <label class="field__label" for="bk-business">{t.business} <span class="bk__opt">({t.optional})</span></label>
+          <input class="input" id="bk-business" name="business" type="text" autocomplete="organization" />
+        </div>
+        <div class="field bk__wide">
+          <label class="field__label" for="bk-notes">{t.notes} <span class="bk__opt">({t.optional})</span></label>
+          <textarea class="textarea" id="bk-notes" name="notes" rows="3"></textarea>
+        </div>
+      </div>
+      <p class="hp" aria-hidden="true"><label>Leave empty <input name="website" tabindex="-1" autocomplete="off" /></label></p>
+      <p class="bk__error" data-bk-error role="alert" hidden></p>
+      <button type="submit" class="btn btn--primary btn--lg" data-bk-submit>
+        <span class="btn__label"><span>{t.confirm}</span><span aria-hidden="true">{t.confirm}</span></span>
+        <span class="btn__icon" aria-hidden="true"><Icon name="check" size={16} /></span>
+      </button>
+    </form>
+
+    <!-- 3. Booked -->
+    <div class="bk__done" data-bk-step="done" hidden>
+      <span class="bk__check" aria-hidden="true"><Icon name="check" size={30} stroke={1.8} /></span>
+      <h3 class="bk__done-title" tabindex="-1" data-bk-done-title>{t.doneTitle}</h3>
+      <p class="lead" data-bk-done-sub></p>
+      <p class="small bk__done-note">{t.doneNote}</p>
+      <div class="bk__done-actions">
+        <a class="btn btn--primary" data-bk-gcal href="#" target="_blank" rel="noopener">
+          <span class="btn__label"><span>{t.gcal}</span><span aria-hidden="true">{t.gcal}</span></span>
+          <span class="btn__icon" aria-hidden="true"><Icon name="calendar" size={16} /></span>
+        </a>
+        <a class="btn" data-bk-ics href="#">
+          <span class="btn__label"><span>{t.ics}</span><span aria-hidden="true">{t.ics}</span></span>
+          <span class="btn__icon" aria-hidden="true"><Icon name="download" size={16} /></span>
+        </a>
+        <a class="link bk__wa" data-bk-wa href={SITE.whatsapp} target="_blank" rel="noopener">{t.change}</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { initBooking } from '../scripts/booking';
+  document.querySelectorAll<HTMLElement>('[data-booking]').forEach((el) => initBooking(el));
+</script>
+
+<style>
+  .bk {
+    display: grid;
+    grid-template-columns: minmax(220px, 0.85fr) minmax(0, 2fr);
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-lg);
+    background:
+      radial-gradient(70% 60% at 100% 0%, rgb(255 255 255 / 0.05), transparent 60%),
+      var(--surface);
+    box-shadow: 0 40px 100px rgb(0 0 0 / 0.45);
+    overflow: hidden;
+    text-align: start;
+  }
+  .bk__info {
+    display: grid;
+    align-content: start;
+    gap: 16px;
+    padding: clamp(22px, 3vw, 36px);
+    border-inline-end: 1px solid var(--line);
+  }
+  .bk__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .bk__brand img {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+  .bk__title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.6rem, 2.4vw, 2.1rem);
+    line-height: 1.05;
+  }
+  :global([lang='ar']) .bk__title {
+    line-height: 1.3;
+    font-weight: 500;
+  }
+  .bk__meta {
+    display: grid;
+    gap: 10px;
+    color: var(--fg-2);
+    font-size: var(--fs-sm);
+  }
+  .bk__meta li,
+  .bk__picked,
+  .bk__when {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .bk__desc {
+    color: var(--fg-2);
+  }
+  .bk__picked {
+    margin-top: 4px;
+    padding: 12px 14px;
+    border-radius: var(--r-sm);
+    background: var(--fg);
+    color: var(--bg);
+    font-weight: 600;
+    font-size: var(--fs-sm);
+  }
+  .bk__picked[hidden] {
+    display: none;
+  }
+  .bk__main {
+    position: relative;
+    padding: clamp(22px, 3vw, 36px);
+    min-width: 0;
+  }
+
+  /* Calendar + times */
+  .bk__pick {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(170px, 1fr);
+    gap: clamp(18px, 2.6vw, 36px);
+  }
+  .bk__head-label {
+    margin-bottom: 14px;
+  }
+  .bk__cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 14px;
+  }
+  .bk__month {
+    font-weight: 600;
+  }
+  .bk__nav {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--line-2);
+    transition: background var(--t), color var(--t), opacity var(--t);
+  }
+  .bk__nav:hover:not(:disabled) {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .bk__nav:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+  .bk__dow,
+  .bk__days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    text-align: center;
+  }
+  .bk__dow {
+    margin-bottom: 6px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--fg-3);
+  }
+  .bk__days :global(.bk__day) {
+    aspect-ratio: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: var(--fs-sm);
+    color: var(--fg-3);
+    font-variant-numeric: tabular-nums;
+    max-width: 48px;
+    width: 100%;
+    margin-inline: auto;
+  }
+  .bk__days :global(.bk__day.is-open) {
+    color: var(--fg);
+    font-weight: 600;
+    background: rgb(255 255 255 / 0.07);
+    cursor: pointer;
+    transition: background var(--t), color var(--t);
+  }
+  .bk__days :global(.bk__day.is-open:hover) {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .bk__days :global(.bk__day.is-selected) {
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .bk__state,
+  .bk__pick-error {
+    margin-top: 12px;
+    color: var(--fg-2);
+  }
+  .bk__state[hidden] {
+    display: none;
+  }
+  .bk__pick-error:empty {
+    display: none;
+  }
+  .bk__times {
+    display: grid;
+    align-content: start;
+    gap: 12px;
+    min-width: 0;
+  }
+  .bk__date {
+    font-weight: 600;
+    min-height: 1.5em;
+  }
+  .bk__list {
+    display: grid;
+    gap: 8px;
+    max-height: 372px;
+    overflow-y: auto;
+    padding-inline-end: 4px;
+    overscroll-behavior: contain;
+  }
+  .bk__list :global(.bk__slot) {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .bk__list :global(.bk__slot.is-selected) {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bk__list :global(.bk__time),
+  .bk__list :global(.bk__go) {
+    height: 48px;
+    border-radius: var(--r-sm);
+    font-weight: 600;
+    font-size: var(--fs-sm);
+    font-variant-numeric: tabular-nums;
+    transition: background var(--t), color var(--t), border-color var(--t);
+  }
+  .bk__list :global(.bk__time) {
+    border: 1px solid var(--line-2);
+  }
+  .bk__list :global(.bk__time:hover) {
+    border-color: var(--fg);
+  }
+  .bk__list :global(.bk__slot.is-selected .bk__time) {
+    background: rgb(255 255 255 / 0.12);
+    border-color: transparent;
+  }
+  .bk__list :global(.bk__go) {
+    background: var(--fg);
+    color: var(--bg);
+  }
+
+  /* Details */
+  .bk__form {
+    display: grid;
+    gap: 16px;
+  }
+  .bk__back {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-sm);
+    color: var(--fg-2);
+  }
+  .bk__back:hover {
+    color: var(--fg);
+  }
+  .bk__form-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(1.5rem, 2.2vw, 1.9rem);
+  }
+  .bk__when {
+    font-weight: 600;
+  }
+  .bk__fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+  }
+  .bk__wide {
+    grid-column: 1 / -1;
+  }
+  .bk__opt {
+    color: var(--fg-3);
+    font-weight: 400;
+  }
+  .bk__error {
+    color: var(--danger);
+    font-size: var(--fs-sm);
+  }
+  .bk__form .btn {
+    justify-self: start;
+  }
+
+  /* Booked */
+  .bk__done {
+    display: grid;
+    gap: 14px;
+    justify-items: start;
+    padding-block: clamp(8px, 2vw, 24px);
+  }
+  .bk__check {
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--fg);
+    color: var(--bg);
+  }
+  .bk__done-title {
+    font-family: var(--font-display);
+    font-weight: 400;
+    font-size: clamp(2rem, 3.4vw, 2.8rem);
+    line-height: 1.05;
+    outline: none;
+  }
+  .bk__done-note {
+    color: var(--fg-2);
+  }
+  .bk__done-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    margin-top: 6px;
+  }
+
+  @media (max-width: 900px) {
+    .bk {
+      grid-template-columns: 1fr;
+    }
+    .bk__info {
+      border-inline-end: 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .bk__desc {
+      display: none;
+    }
+  }
+  @media (max-width: 640px) {
+    .bk__pick {
+      grid-template-columns: 1fr;
+    }
+    .bk__list {
+      max-height: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .bk__list :global(.bk__slot.is-selected) {
+      grid-column: 1 / -1;
+    }
+    .bk__fields {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

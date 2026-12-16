@@ -1,6 +1,6 @@
 ---
 import Icon from './Icon.astro';
-import { contact, businessTypes, businessAges, budgets } from '../content/contact';
+import { contact, businessTypes, budgets } from '../content/contact';
 import { href, type Lang } from '../i18n/utils';
 
 interface Props {
@@ -14,7 +14,7 @@ const budgetLabel = (v: string) => (ar ? v.replace('AED ', '') + ' درهم' : v
 const check = '<path d="M20 6 9 17l-5-5"/>';
 const thanks = href(lang, '/thankyou');
 const i18n = JSON.stringify({
-  stepOf: [1, 2, 3, 4].map((a) => f.stepOf(a, 4)),
+  stepOf: [1, 2, 3].map((a) => f.stepOf(a, 3)),
   budgetLabels: f.budgetLabels,
   placeholders: f.placeholders,
   budgets,
@@ -51,11 +51,12 @@ const i18n = JSON.stringify({
     <input type="hidden" name="tool_details" value="" />
     <input type="hidden" name="language" value={lang} />
     <input type="hidden" name="page" value="" />
+    <input type="hidden" name="website" value="" />
     <p class="hp" aria-hidden="true">
       <label>Leave empty <input name="bot-field" tabindex="-1" autocomplete="off" /></label>
     </p>
 
-    <p class="cf__status label" aria-live="polite" data-cf-status>{f.stepOf(1, 4)}</p>
+    <p class="cf__status label" aria-live="polite" data-cf-status>{f.stepOf(1, 3)}</p>
 
     <!-- Step 1 -->
     <fieldset class="cf__step is-active" data-step="0">
@@ -104,26 +105,6 @@ const i18n = JSON.stringify({
         </div>
         <p class="field__error" data-err="business_type"></p>
       </div>
-      <div class="cf__row">
-        <div class="field">
-          <label class="field__label" for="cf-age">{f.age}</label>
-          <select class="select" id="cf-age" name="business_age">
-            <option value="">{f.agePlaceholder}</option>
-            {businessAges.map((a) => <option value={a.v}>{label(a)}</option>)}
-          </select>
-        </div>
-        <div class="field">
-          <label class="field__label" for="cf-web">{f.website}</label>
-          <input class="input ltr" id="cf-web" name="website" type="text" inputmode="url" autocomplete="url" placeholder="yourbusiness.ae" />
-          <p class="field__hint">{f.websiteHint}</p>
-          <p class="field__error" data-err="website"></p>
-        </div>
-      </div>
-    </fieldset>
-
-    <!-- Step 3 -->
-    <fieldset class="cf__step" data-step="2">
-      <legend class="cf__title h3">{f.s3.title}</legend>
       <div class="field">
         <span class="field__label" id="lbl-budget" data-cf-budget-label>{f.budgetLabels['website-development']}</span>
         <div class="choices cf__chips" role="radiogroup" aria-labelledby="lbl-budget" data-cf-budgets>
@@ -143,14 +124,10 @@ const i18n = JSON.stringify({
         </div>
         <p class="field__hint">{f.budgetHint}</p>
       </div>
-      <div class="field">
-        <label class="field__label" for="cf-challenge">{f.challenge}</label>
-        <textarea class="textarea" id="cf-challenge" name="challenge" rows="5" placeholder={f.placeholders['website-development']}></textarea>
-      </div>
     </fieldset>
 
-    <!-- Step 4 -->
-    <fieldset class="cf__step" data-step="3">
+    <!-- Step 3 -->
+    <fieldset class="cf__step" data-step="2">
       <legend class="cf__title h3">{f.s4.title}</legend>
       <div class="cf__row">
         <div class="field">
@@ -159,8 +136,8 @@ const i18n = JSON.stringify({
           <p class="field__error" data-err="first_name"></p>
         </div>
         <div class="field">
-          <label class="field__label" for="cf-last">{f.last} *</label>
-          <input class="input" id="cf-last" name="last_name" type="text" autocomplete="family-name" required />
+          <label class="field__label" for="cf-last">{f.last}</label>
+          <input class="input" id="cf-last" name="last_name" type="text" autocomplete="family-name" />
           <p class="field__error" data-err="last_name"></p>
         </div>
       </div>
@@ -170,9 +147,14 @@ const i18n = JSON.stringify({
         <p class="field__error" data-err="email"></p>
       </div>
       <div class="field">
-        <label class="field__label" for="cf-phone">{f.phone}</label>
-        <input class="input ltr" id="cf-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+971 5X XXX XXXX" />
+        <label class="field__label" for="cf-phone">{f.phone} *</label>
+        <input class="input ltr" id="cf-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="+971 5X XXX XXXX" required />
+        <p class="field__error" data-err="phone"></p>
         <p class="field__hint">{f.phoneHint}</p>
+      </div>
+      <div class="field">
+        <label class="field__label" for="cf-challenge">{f.challenge}</label>
+        <textarea class="textarea" id="cf-challenge" name="challenge" rows="3" placeholder={f.placeholders['website-development']}></textarea>
       </div>
       <p class="field__hint cf__consent">{f.consent}</p>
     </fieldset>
@@ -197,7 +179,7 @@ const i18n = JSON.stringify({
 </div>
 
 <script>
-  import { submitLead, isEmail, normalizeUrl } from '../scripts/lead';
+  import { submitLead, isEmail, savePrefill } from '../scripts/lead';
 
   const form = document.querySelector<HTMLFormElement>('[data-cf]');
   if (form) {
@@ -232,17 +214,14 @@ const i18n = JSON.stringify({
         } else err(name, '');
       };
       if (i === 0) need('service_type', t.errors.choose);
-      if (i === 1) {
-        need('business_type', t.errors.choose);
-        const w = val('website');
-        if (w && !normalizeUrl(w)) {
-          err('website', t.errors.url);
-          ok = false;
-        } else err('website', '');
-      }
-      if (i === 3) {
+      if (i === 1) need('business_type', t.errors.choose);
+      if (i === 2) {
         need('first_name');
-        need('last_name');
+        const digits = val('phone').replace(/\D/g, '');
+        if (digits.length < 7 || digits.length > 15) {
+          err('phone', t.errors.phone);
+          ok = false;
+        } else err('phone', '');
         if (!isEmail(val('email'))) {
           err('email', t.errors.email);
           ok = false;
@@ -340,14 +319,19 @@ const i18n = JSON.stringify({
       data.forEach((v, k) => {
         if (k !== 'form-name') fields[k] = String(v);
       });
-      const w = normalizeUrl(fields.website || '');
-      if (w) fields.website = w;
       submit.disabled = true;
       const lbl = form.querySelectorAll<HTMLElement>('.cf__submit .btn__label > span');
       lbl.forEach((l) => (l.textContent = t.sending));
       sendError.hidden = true;
       try {
         await submitLead(fields);
+        savePrefill({
+          name: [fields.first_name, fields.last_name].filter(Boolean).join(' '),
+          email: fields.email || '',
+          phone: fields.phone || '',
+          service_type: fields.service_type || '',
+          business_type: fields.business_type || '',
+        });
         location.href = t.thanks;
       } catch {
         sendError.textContent = t.errors.send;
