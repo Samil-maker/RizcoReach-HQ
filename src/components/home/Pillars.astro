@@ -6,15 +6,16 @@ import type { Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '03' } = Astro.props;
 const c = home[lang].pillars;
 const icons = ['search', 'zap', 'target'];
 ---
 
 <section class="pil section section--paper" aria-labelledby="pil-title">
   <div class="container">
-    <SectionHead label={c.label} idx="03" title={c.title} sub={c.sub} id="pil-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} sub={c.sub} id="pil-title" />
     <ol class="pil__grid" role="list">
       {
         c.items.map((p, i) => (

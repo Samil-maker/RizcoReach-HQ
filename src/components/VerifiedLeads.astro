@@ -1,0 +1,90 @@
+---
+/** The 3-step Verified Lead System and the guarantee, for industry pages and the Meta Ads page. */
+import SectionHead from './SectionHead.astro';
+import Icon from './Icon.astro';
+import Guarantee from './Guarantee.astro';
+import { offer, qualifiedAction } from '../content/offer';
+import type { Lang } from '../i18n/utils';
+
+interface Props {
+  lang: Lang;
+  slug?: string;
+  idx?: string;
+  /** Extra section class, e.g. section--raised. */
+  tone?: string;
+}
+const { lang, slug, idx, tone = '' } = Astro.props;
+const s = offer[lang].system;
+const action = qualifiedAction(lang, slug);
+---
+
+<section class:list={['vl section', tone]} aria-labelledby="vl-title">
+  <div class="container">
+    <SectionHead label={s.label} idx={idx} title={s.title} sub={s.sub} id="vl-title" />
+    <div class="vl__grid">
+      <ol class="vl__steps" role="list">
+        {
+          s.steps.map((st, i) => (
+            <li class="vl__step" data-reveal style={`--d:${i * 110}`}>
+              <span class="vl__ico" aria-hidden="true">
+                <Icon name={st.icon} size={20} stroke={1.7} />
+              </span>
+              <div>
+                <p class="vl__n tabular">0{i + 1}</p>
+                <h3 class="h4">{st.t}</h3>
+                <p class="small">{typeof st.d === 'function' ? st.d(action) : st.d}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <Guarantee lang={lang} slug={slug} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .vl__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: clamp(28px, 4vw, 64px);
+    align-items: start;
+  }
+  .vl__steps {
+    display: grid;
+    border-top: 1px solid var(--line-2);
+  }
+  .vl__step {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 18px;
+    padding-block: clamp(20px, 2.6vw, 30px);
+    border-bottom: 1px solid var(--line);
+  }
+  .vl__ico {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid var(--line-2);
+  }
+  .vl__n {
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--fg-3);
+    margin-bottom: 4px;
+  }
+  .vl__step .h4 {
+    margin-bottom: 6px;
+  }
+  .vl__step .small {
+    color: var(--fg-2);
+    max-width: 56ch;
+  }
+  @media (max-width: 900px) {
+    .vl__grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

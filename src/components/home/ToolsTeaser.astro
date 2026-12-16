@@ -7,20 +7,21 @@ import { href, type Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '07' } = Astro.props;
 const c = home[lang].tools;
 const ui = useUI(lang);
 ---
 
 <section class="tt section section--paper" id="tools" aria-labelledby="tt-title">
   <div class="container">
-    <SectionHead label={c.label} idx="07" title={c.title} sub={c.sub} id="tt-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} sub={c.sub} id="tt-title" />
     <ul class="tt__grid" role="list">
       {
         c.items.map((t, i) => (
           <li data-reveal style={`--d:${i * 90}`}>
-            <a href={href(lang, t.href)} class="tt__card">
+            <a href={href(lang, t.href)} class:list={['tt__card', { 'tt__card--featured': t.key === 'ads' }]}>
               <div class="tt__top">
                 <span class="tt__ico">
                   <Icon name={t.icon} size={22} />
@@ -201,6 +202,25 @@ const ui = useUI(lang);
   }
   .tt__card:hover .tt__bars span:nth-child(odd) {
     transform: scaleY(1.12);
+  }
+  /* The Meta Ads calculator is the one to start with. */
+  .tt__card--featured {
+    background: #0b0b0b;
+    color: #f4f4f1;
+    border-color: #0b0b0b;
+  }
+  .tt__card--featured .small {
+    color: #b8b8b3;
+  }
+  .tt__card--featured .tt__ico {
+    background: #fff;
+    color: #000;
+  }
+  .tt__card--featured .tt__free {
+    border-color: rgb(255 255 255 / 0.3);
+  }
+  .tt__card--featured .tt__bars span {
+    background: #fff;
   }
   .tt__sliders {
     display: grid;

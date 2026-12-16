@@ -7,8 +7,9 @@ import type { Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '05' } = Astro.props;
 const c = home[lang].results;
 const ui = useUI(lang);
 const bars = Array.from({ length: 48 }, (_, i) => 18 + Math.round(Math.abs(Math.sin(i * 1.7) * 60 + Math.cos(i * 0.6) * 22)));
@@ -16,7 +17,7 @@ const bars = Array.from({ length: 48 }, (_, i) => 18 + Math.round(Math.abs(Math.
 
 <section class="res section" id="results" aria-labelledby="res-title">
   <div class="container">
-    <SectionHead label={c.label} idx="05" title={c.title} sub={c.sub} id="res-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} sub={c.sub} id="res-title" />
 
     <dl class="res__hl">
       {

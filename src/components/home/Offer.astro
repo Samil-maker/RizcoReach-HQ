@@ -1,0 +1,119 @@
+---
+/** The full Meta Ads offer: everything included, the named guarantee and one next step. */
+import SectionHead from '../SectionHead.astro';
+import Icon from '../Icon.astro';
+import Btn from '../Btn.astro';
+import Guarantee from '../Guarantee.astro';
+import { offer } from '../../content/offer';
+import { href, type Lang } from '../../i18n/utils';
+
+interface Props {
+  lang: Lang;
+  idx?: string;
+}
+const { lang, idx } = Astro.props;
+const s = offer[lang].stack;
+---
+
+<section class="of section section--paper" id="offer" aria-labelledby="of-title">
+  <div class="container">
+    <SectionHead label={s.label} idx={idx} title={s.title} sub={s.sub} id="of-title" />
+    <div class="of__grid">
+      <ul class="of__list" role="list">
+        {
+          s.items.map((it, i) => (
+            <li class="of__item" data-reveal style={`--d:${(i % 2) * 90}`}>
+              <span class="of__tick" aria-hidden="true">
+                <Icon name="check" size={14} stroke={2.4} />
+              </span>
+              <div>
+                <h3 class="of__t">{it.t}</h3>
+                <p class="small">{it.d}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="of__side">
+        <Guarantee lang={lang} tone="dark" />
+        <p class="of__cap small">{s.capacity}</p>
+        <Btn href={href(lang, '/contact?service=meta-ads')} label={s.cta} variant="primary" size="lg" magnetic />
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .of__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: clamp(28px, 4.5vw, 72px);
+    align-items: start;
+  }
+  .of__list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--line-2);
+  }
+  .of__item {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 14px;
+    padding: 22px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .of__item:nth-child(odd) {
+    padding-inline-end: clamp(14px, 2vw, 28px);
+  }
+  .of__item:nth-child(even) {
+    padding-inline-start: clamp(14px, 2vw, 28px);
+    border-inline-start: 1px solid var(--line);
+  }
+  .of__tick {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--paper);
+    margin-top: 1px;
+  }
+  .of__t {
+    font-weight: 600;
+    font-size: var(--fs-body);
+    margin-bottom: 4px;
+  }
+  .of__item .small {
+    color: var(--fg-2);
+  }
+  .of__side {
+    display: grid;
+    gap: 18px;
+    justify-items: start;
+    position: sticky;
+    top: calc(var(--nav-h) + 24px);
+  }
+  .of__cap {
+    color: var(--fg-2);
+    max-width: 46ch;
+  }
+  @media (max-width: 960px) {
+    .of__grid {
+      grid-template-columns: 1fr;
+    }
+    .of__side {
+      position: static;
+    }
+  }
+  @media (max-width: 620px) {
+    .of__list {
+      grid-template-columns: 1fr;
+    }
+    .of__item:nth-child(odd),
+    .of__item:nth-child(even) {
+      padding-inline: 0;
+      border-inline-start: 0;
+    }
+  }
+</style>

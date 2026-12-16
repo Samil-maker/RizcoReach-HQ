@@ -5,14 +5,15 @@ import type { Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '04' } = Astro.props;
 const c = home[lang].method;
 ---
 
 <section class="mth section" aria-labelledby="mth-title">
   <div class="container">
-    <SectionHead label={c.label} idx="04" title={c.title} id="mth-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} id="mth-title" />
     <ol class="mth__list" role="list">
       {
         c.steps.map((s, i) => (

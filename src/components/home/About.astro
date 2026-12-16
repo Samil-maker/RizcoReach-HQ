@@ -6,8 +6,10 @@ import type { Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
+  idx2?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '09', idx2 = '10' } = Astro.props;
 const a = home[lang].about;
 const p = home[lang].process;
 ---
@@ -15,7 +17,7 @@ const p = home[lang].process;
 <section class="abt section section--raised" id="about" aria-labelledby="abt-title">
   <div class="container abt__grid">
     <div class="abt__intro">
-      <SectionHead label={a.label} idx="09" title={a.title} layout="stack" id="abt-title" />
+      <SectionHead label={a.label} idx={idx} title={a.title} layout="stack" id="abt-title" />
       <div class="abt__office" data-reveal>
         <span class="abt__pin"><Icon name="pin" size={18} /></span>
         <div>
@@ -33,7 +35,7 @@ const p = home[lang].process;
   </div>
 
   <div class="container abt__process">
-    <SectionHead label={p.label} idx="10" title={p.title} sub={p.sub} />
+    <SectionHead label={p.label} idx={idx2} title={p.title} sub={p.sub} />
     <ol class="abt__steps" role="list">
       {
         p.steps.map((s, i) => (

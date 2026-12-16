@@ -7,14 +7,15 @@ import { href, type Lang } from '../../i18n/utils';
 
 interface Props {
   lang: Lang;
+  idx?: string;
 }
-const { lang } = Astro.props;
+const { lang, idx = '08' } = Astro.props;
 const c = home[lang].industries;
 ---
 
 <section class="ind section" id="industries" aria-labelledby="ind-title">
   <div class="container">
-    <SectionHead label={c.label} idx="08" title={c.title} sub={c.sub} id="ind-title" />
+    <SectionHead label={c.label} idx={idx} title={c.title} sub={c.sub} id="ind-title" />
     <ul class="ind__list" role="list">
       {
         industries.map((ind, i) => (
