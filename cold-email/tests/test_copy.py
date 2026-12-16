@@ -188,7 +188,8 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
             assert ps.startswith("\nPS If you'd like to talk sooner you can book a call at a time that suits you directly here")
             assert "AED" not in full and "refund" not in full                                 # no price in the cold email
             # Book a call first, the form second, and the team reaches out within 24 hours.
-            assert ps.index("https://calendly.com/rizcoreachhq/30min") < ps.index("https://www.rizcoreach.ae/contact")
+            assert ps.index("https://www.rizcoreach.ae/book") < ps.index("https://www.rizcoreach.ae/contact")
+            assert "calendly" not in full.lower()                                             # our own booking page
             assert "Or fill out the form at https://www.rizcoreach.ae/contact and one of our team members will reach out to you within 24 hours" in ps and full.rstrip().endswith(templates.OPT_OUT)
             assert full.index("Samil") < full.index("\nPS ")                                 # under the signature
             assert "free" not in full.lower() and "Nothing upfront" not in full
@@ -200,7 +201,7 @@ def test_meta_ads_emails_follow_the_script_pain_qualified_leads_guarantee_and_a_
     assert "AED" not in f and "PS If you'd like to talk sooner" in f   # B has no price
     d = templates.draft_reply("interested", ads("Gyms"), "yes", s)
     assert "There's no setup fee, just 850 AED a month and if you don't get a qualified lead in the first 14 days we refund our fee in full." in d
-    assert d.index("calendly.com") < d.index("rizcoreach.ae/contact") < d.index("WhatsApp us")
+    assert d.index("rizcoreach.ae/book") < d.index("rizcoreach.ae/contact") < d.index("WhatsApp us")
     q = templates.draft_reply("question", ads("Gyms"), "how much is it?", s)
     assert "There's no setup fee, just 850 AED a month" in q
     # Your own numbers: a setup fee, a different price, no guarantee.
@@ -255,3 +256,12 @@ def test_a_very_long_business_name_still_fits_in_80_words():
             "observation": "", "source": "", "instagram": "", "address": ""}
     assert "We came across Glow in Al Quoz and had a quick question about Facebook and Instagram ads" in templates.first_email(lead, "A", s)[1]
     assert templates.word_limit(lead) == 100 and templates.word_limit(dict(lead, segment="B", campaign="website")) == 80
+
+
+def test_booking_link_is_our_own_page():
+    """Emails send people to rizcoreach.ae/book. A .env that still has the old Calendly link gets the page too."""
+    assert config.DEFAULT_MEETING_LINK == "https://www.rizcoreach.ae/book"
+    assert config.load_settings({}).meeting_link == "https://www.rizcoreach.ae/book"
+    for old in ("https://calendly.com/rizcoreachhq/30min", "https://calendly.com/rizcoreachhq/30min/"):
+        assert config.load_settings({"MEETING_LINK": old}).meeting_link == "https://www.rizcoreach.ae/book"
+    assert config.load_settings({"MEETING_LINK": "https://example.com/meet"}).meeting_link == "https://example.com/meet"
