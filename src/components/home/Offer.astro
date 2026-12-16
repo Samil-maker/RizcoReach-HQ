@@ -36,8 +36,11 @@ const s = offer[lang].stack;
       </ul>
       <div class="of__side">
         <Guarantee lang={lang} tone="dark" />
-        <p class="of__cap small">{s.capacity}</p>
-        <Btn href={href(lang, '/contact?service=meta-ads')} label={s.cta} variant="primary" size="lg" magnetic />
+        <p class="of__cap small">{s.availability}</p>
+        <div class="of__ctas">
+          <Btn href={href(lang, '/contact?service=meta-ads')} label={s.cta} variant="primary" size="lg" magnetic />
+          <Btn href={href(lang, '/book')} label={s.book} icon="calendar" size="lg" />
+        </div>
       </div>
     </div>
   </div>
@@ -97,6 +100,11 @@ const s = offer[lang].stack;
   .of__cap {
     color: var(--fg-2);
     max-width: 46ch;
+  }
+  .of__ctas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
   }
   @media (max-width: 960px) {
     .of__grid {

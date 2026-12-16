@@ -17,9 +17,9 @@ Any new or changed email, follow up, script, reply draft or offer must use them:
 - **Take the risk away.** Website: nothing upfront, you only pay once you're happy. Meta ads: no setup fee, one flat
   monthly rate, full refund if no qualified lead in 14 days. Elheen: no guarantee until Samil sets one. Never make
   up a guarantee or a number.
-- **One easy next step.** RizcoReach: book a call (Calendly) first, the form second (Meta ads: in the PS, after
+- **One easy next step.** RizcoReach: book a call (rizcoreach.ae/book, our own booking page) first, the form second (Meta ads: in the PS, after
   "Want me to send you a quick explanation?"). Elheen: elheen.com, never the
-  RizcoReach Calendly.
+  RizcoReach booking page.
 - **Follow ups from a different angle each time** (risk, proof, pain, a yes or not yet, the whole offer, a close),
   never "just following up" twice.
 - **Nothing free.** No free previews, audits or trials.

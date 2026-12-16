@@ -66,8 +66,9 @@ const en = {
       { t: 'Weekly reporting', d: 'Leads, cost per lead and what turned into revenue, every week.' },
       { t: 'Month-to-month', d: 'Stay because it works, not because of a contract.' },
     ],
-    capacity: 'Because our setters personally call every lead within minutes, we only take on as many new clients as they can handle.',
+    availability: 'No waiting list. Pick a time that suits you and we’ll call you then.',
     cta: 'Get more leads',
+    book: 'Book a call',
   },
 };
 
@@ -116,8 +117,9 @@ const ar: typeof en = {
       { t: 'تقارير أسبوعية', d: 'العملاء وتكلفة العميل وما تحوّل إلى إيرادات، كل أسبوع.' },
       { t: 'شهراً بشهر', d: 'تبقى لأن النتائج تعمل، لا بسبب العقد.' },
     ],
-    capacity: 'لأن فريقنا يتصل بنفسه بكل عميل خلال دقائق، لا نقبل من العملاء الجدد إلا العدد الذي يستطيع استيعابه.',
+    availability: 'لا قائمة انتظار. اختر الوقت الذي يناسبك وسنتصل بك فيه.',
     cta: 'احصل على عملاء أكثر',
+    book: 'احجز مكالمة',
   },
 };
 

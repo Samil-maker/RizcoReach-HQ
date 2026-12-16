@@ -184,7 +184,7 @@ There is an empty template in `leads/sample/lead-template.csv`.
 - **Each inbox looks after itself.** 3 bounces in a day, a reply that mentions spam, or its mail server refusing the
   login or our emails pauses only that inbox (the dashboard shows why, with a Resume button). The others carry on.
 - **Website emails end with two next steps** (Meta ads emails have them in the PS): book a call (`MEETING_LINK`,
-  your Calendly) first, or fill in the form (`FORM_LINK`) and the team reaches out. Elheen emails point to `ELHEEN_LINK` (elheen.com)
+  your booking page, rizcoreach.ae/book) first, or fill in the form (`FORM_LINK`) and the team reaches out. Elheen emails point to `ELHEEN_LINK` (elheen.com)
   instead. These three are the only links allowed in a cold email, and they don't count towards the word limit.
 - **Two campaigns.** Website: segments A new business, B no website, C outdated website, at the website price
   (749 AED unless you change it), nothing upfront, paid once they're happy with it. Built on Alex Hormozi's cold

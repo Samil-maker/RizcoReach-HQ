@@ -597,6 +597,12 @@ html.lenis body {
   background: var(--bg);
   color: var(--fg);
 }
+/* On paper, --bg is still near-black: keep the icon light on its dark circle. */
+.section--paper .btn:not(.btn--primary) .btn__icon,
+.section--paper .btn:not(.btn--primary):hover .btn__icon {
+  background: var(--ink);
+  color: var(--paper);
+}
 .btn--lg .btn__icon {
   width: 40px;
   height: 40px;

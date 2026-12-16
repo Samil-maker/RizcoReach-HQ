@@ -46,7 +46,9 @@ def suppression_csv() -> Path:
     return path("suppression.csv")
 
 
-DEFAULT_MEETING_LINK = "https://calendly.com/rizcoreachhq/30min"   # Meta ads emails: book a call (first choice)
+DEFAULT_MEETING_LINK = "https://www.rizcoreach.ae/book"   # Meta ads emails: book a call (first choice), our own booking page
+# Booking links that were replaced by the page above. A .env still holding one of them gets the booking page instead.
+RETIRED_MEETING_LINKS = ("https://calendly.com/rizcoreachhq/30min",)
 DEFAULT_FORM_LINK = "https://www.rizcoreach.ae/contact"            # Meta ads emails: or fill in the form (second)
 DEFAULT_ELHEEN_LINK = "elheen.com"                                 # Elheen emails: where to see it
 DEFAULT_EXAMPLES_LINK = "https://drive.google.com/drive/folders/1n7bsLjcPoeZJls_nX_HKGQHmSDcseagz"
@@ -227,6 +229,11 @@ def guess_provider(email: str) -> str:
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]{2,}$", re.I)
 
 
+def _meeting_link(v: str) -> str:
+    """The booking link for emails: a retired one (the old Calendly) becomes rizcoreach.ae/book."""
+    return DEFAULT_MEETING_LINK if v.rstrip("/") in RETIRED_MEETING_LINKS else v
+
+
 def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
     if env is None:
         try:
@@ -250,7 +257,7 @@ def load_settings(env: Optional[Dict[str, str]] = None) -> Settings:
         ads_guarantee_days=_or(_int(env.get("ADS_GUARANTEE_DAYS")), DEFAULT_ADS_GUARANTEE_DAYS),
         ads_monthly_price=_int((env.get("ADS_MONTHLY_PRICE") or "").replace(",", "")) or DEFAULT_ADS_PRICE,
         booking_brand=get("BOOKING_BRAND", "Elheen"),
-        meeting_link=get("MEETING_LINK", DEFAULT_MEETING_LINK),
+        meeting_link=_meeting_link(get("MEETING_LINK", DEFAULT_MEETING_LINK)),
         form_link=get("FORM_LINK", DEFAULT_FORM_LINK),
         elheen_link=get("ELHEEN_LINK", DEFAULT_ELHEEN_LINK),
     )
