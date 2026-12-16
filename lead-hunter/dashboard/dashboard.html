@@ -14,6 +14,7 @@
         <span>Lead Hunter</span>
       </div>
       <nav class="tabs" role="tablist">
+        <button role="tab" data-view="today">Today</button>
         <button role="tab" data-view="leads" data-sec="email" aria-selected="true">Email leads <span class="count" data-sec-count="email"></span></button>
         <button role="tab" data-view="leads" data-sec="contact">WhatsApp leads <span class="count" data-sec-count="contact"></span></button>
         <button role="tab" data-view="settings">Settings</button>
@@ -139,6 +140,38 @@
       <p class="count" data-count></p>
     </main>
 
+    <!-- TODAY: the goal, who you want, and the best new leads -->
+    <main class="view narrow" data-view-panel="today" hidden>
+      <section class="card today-goal" data-today-goal></section>
+      <section class="card">
+        <h2>Who do you want today?</h2>
+        <form class="target" data-target-form>
+          <input class="inp" name="target" placeholder="interior design companies in Business Bay" aria-label="Who you want" autocomplete="off" />
+          <select class="inp" name="mode" aria-label="For">
+            <option value="email">Email leads</option>
+            <option value="contact">WhatsApp leads</option>
+          </select>
+          <button class="btn pri" type="submit">Hunt</button>
+        </form>
+        <span class="err" data-target-err hidden></span>
+        <p class="hint">Plain words: what they are, and where. Lead Hunter picks the kind of business (or makes a new one), runs the searches that brought leads before first, tests new ones every day, and leaves out businesses that are not what you asked for.</p>
+        <div class="row">
+          <button class="btn" type="button" data-act="open-maps">Hunt on Google Maps yourself</button>
+          <span class="hint" style="margin:0">Search Maps, move the map where you want, and the Lead Hunter panel on the map saves who fits. <b>Scan this map</b> searches every term inside it.</span>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Best new leads</h2>
+        <div class="today-best" data-today-best></div>
+        <h2>Saved views</h2>
+        <div class="chips" data-today-views></div>
+      </section>
+      <div class="grid2">
+        <section class="card"><h2>Searches that bring leads</h2><div data-today-searches></div></section>
+        <section class="card"><h2>Left out as not what you hunt</h2><div data-today-unrelated></div></section>
+      </div>
+    </main>
+
     <!-- SETTINGS -->
     <main class="view narrow" data-view-panel="settings" hidden>
       <h1 class="h">Settings</h1>
@@ -150,6 +183,10 @@
           <label class="field"><span class="lbl">Counts as just opened for <small>days after the opening</small></span><input class="inp" name="newDays" type="number" min="14" max="365" /></label>
         </div>
         <label class="chk"><input type="checkbox" name="strictFit" /> Strict: only businesses that just opened, or whose website is down or parked <small class="muted">(far fewer leads)</small></label>
+        <label class="chk"><input type="checkbox" name="relatedOnly" /> Only keep businesses that are the kind you hunt <small class="muted">(Google's category must match: a tyre shop on a salon search is left out, and you can allow it from Today)</small></label>
+        <div class="grid2">
+          <label class="field"><span class="lbl">Daily goal <small>new leads a day, counted on Today</small></span><input class="inp" name="dailyGoal" type="number" min="1" max="2000" /></label>
+        </div>
 
         <h2 id="areas">Areas</h2>
         <p class="hint">Every kind of business is searched in these areas, top to bottom, unless it has its own list. One per line, the way you would type it into Google Maps.</p>
@@ -254,6 +291,7 @@
     <script src="../lib/catalog.js"></script>
     <script src="../lib/emails.js"></script>
     <script src="../lib/fit.js"></script>
+    <script src="../lib/plan.js"></script>
     <script src="dashboard.js"></script>
   </body>
 </html>

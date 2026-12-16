@@ -206,8 +206,8 @@
   };
 
   /**
-   * One number to sort by, 0 to 100, with what it is made of. A business that fits and has a confirmed email
-   * is hot (60+); one that fits but still needs an email is warm (35+).
+   * One number to sort by, 0 to 100, with what it is made of (each part says why, so you can trust it). A business
+   * that fits and has a confirmed email is hot (60+); one that fits but still needs an email is warm (35+).
    */
   LH.fitScore = (lead, settings = {}, now = Date.now()) => {
     const f = LH.fit(lead, settings, now);
@@ -222,6 +222,12 @@
     if (mail.email) add('email', 'Has an email', 30);
     if (LH.whatsappTarget && LH.whatsappTarget(lead)) add('whatsapp', 'Has a WhatsApp number', 8);
     if (LH.igHandle && LH.igHandle(lead)) add('instagram', 'Has an Instagram', 5);
+    // Real customers already (a business that is working and can pay), but not a big chain that has an agency.
+    const reviews = Number((((lead || {}).sources || {}).maps || {}).reviews) || 0;
+    if (reviews >= 5 && reviews <= 200) add('reviews', `${reviews} Google reviews: real customers already`, 6);
+    else if (reviews > 1000) add('big', `${reviews} Google reviews: big and established`, -10);
+    // They already pay to get customers: the easiest yes for Meta ads that only send real leads.
+    if (((lead || {}).adsCheck || {}).state === 'running') add('ads', 'Already pays for ads', 5);
     let score = Math.max(0, Math.min(100, parts.reduce((n, p) => n + p.points, 0)));
     if (!f.fit) score = Math.min(score, f.pending ? 30 : 20);
     return { score, parts, fit: f };

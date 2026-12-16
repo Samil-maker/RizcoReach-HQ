@@ -19,15 +19,21 @@ export const BUSINESSES = {
   rose: { name: 'Rose Petal Spa', phone: '055 111 2205', reviews: 22, website: 'https://rosepetal.example/' },
   owl: { name: 'Night Owl Salon', phone: '04 111 2206', reviews: 12, hours: 'Closed ⋅ Opens 10 AM Wed', extra: 'Opens soon ⋅ 10 AM' },
   henna: { name: 'Henna House', label: 'Recently opened', reviews: 0, website: 'https://www.facebook.com/hennahousedxb' },
-  gloss: { name: 'Gloss Garage', phone: '050 111 2208', reviews: 30, website: 'https://glossgarage.example/', category: 'Car detailing service' },
-  soon: { name: 'Soon Cafe', net: 'Opening soon', reviews: 0, category: 'Cafe' },
+  gloss: { name: 'Gloss Garage', phone: '050 111 2208', reviews: 30, website: 'https://glossgarage.example/', category: 'Nail salon' },
+  soon: { name: 'Soon Cafe', net: 'Opening soon', reviews: 0, category: 'Hair salon' },
+  // Not a salon, though Maps shows it for "ladies salon": left out as unrelated.
+  tyres: { name: 'Al Quoz Tyre Centre', phone: '050 111 2211', reviews: 30, category: 'Tire shop' },
+  lily: { name: 'Lily Nails Lounge', label: 'Recently opened', phone: '050 111 2212', reviews: 4, category: 'Nail salon' },
+  nova: { name: 'Nova Hair Studio', phone: '04 111 2213', reviews: 25, category: 'Hair salon' },
   shield: { name: 'Shield PPF Center', label: 'Recently opened', phone: '056 111 2210', reviews: 2, category: 'Car detailing service' },
   chain: { name: 'Mega Detailing Hub', reviews: 980, category: 'Car detailing service', website: 'https://megadetailing.example/' },
 };
 export const SEARCHES = {
   'ladies salon JLT, Dubai': ['bloom', 'velvet', 'glam', 'oldtown', 'rose', 'owl', 'henna'],
-  'ladies salon Al Quoz, Dubai': ['gloss', 'bloom', 'soon'],
+  'ladies salon Al Quoz, Dubai': ['gloss', 'bloom', 'soon', 'tyres'],
   'ppf JLT, Dubai': ['shield', 'chain'],
+  // A search you type yourself on Google Maps.
+  'ladies salon in Al Barsha': ['oldtown', 'tyres', 'lily', 'nova'],
 };
 const keys = Object.keys(BUSINESSES);
 const dataId = (key) => `0x3e5f43${(keys.indexOf(key) + 1).toString(16)}:0x${(4096 + keys.indexOf(key)).toString(16)}`;
