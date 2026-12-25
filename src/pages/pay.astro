@@ -5,9 +5,9 @@
  * Ziina sends the client back here with ?r=success, ?r=cancel or ?r=failure.
  *
  * The page mirrors the Ziina checkout it hands over to (light grey page, avatar with the invoice
- * message, "Pay RizcoReach.AE", a banner with the amount, a white card) so the jump feels like one flow.
+ * message, "Pay RizcoReach UAE", a banner with the amount, a white card) so the jump feels like one flow.
  * The banner is the home hero's liquid chrome; public/pay-assets/banner.webp is its first frame, and the
- * same image is uploaded as the banner of the RizcoReach.AE Ziina profile.
+ * same image is uploaded as the banner of the RizcoReach UAE Ziina profile.
  */
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/geist';
@@ -52,7 +52,7 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
             <span class="pay-avatar" aria-hidden="true"><img src="/brand/mark-80.webp" srcset="/brand/mark-80.webp 1x, /brand/mark-160.webp 2x" alt="" width="30" height="30" /></span>
             <p class="pay-bubble">RizcoReach invoice <span data-f="number"></span></p>
           </div>
-          <h1 class="pay-h" data-h>Pay RizcoReach.AE</h1>
+          <h1 class="pay-h" data-h>Pay RizcoReach UAE</h1>
           <div class="pay-banner">
             <ChromeCanvas zoom={0.6} center={[0.5, 0.5]} centerMobile={[0.5, 0.5]} spread={2.2} spreadMobile={2.2} intro={false} sharp />
             <p class="pay-banner__amount" data-amount-line hidden></p>
@@ -191,10 +191,10 @@ const wa = `${SITE.whatsapp}?text=${encodeURIComponent('Hi, I have a question ab
   const preview = new URLSearchParams(location.search).get('preview') === '1';
   const api = `/api/pay/${encodeURIComponent(token)}`;
 
-  // "Pay RizcoReach.AE" is the heading on Ziina's own checkout, so the two pages read the same.
+  // "Pay RizcoReach UAE" is the heading on Ziina's own checkout, so the two pages read the same.
   const headings: Record<View, string> = {
-    loading: ret === 'success' ? 'Confirming your payment' : 'Pay RizcoReach.AE',
-    invoice: 'Pay RizcoReach.AE',
+    loading: ret === 'success' ? 'Confirming your payment' : 'Pay RizcoReach UAE',
+    invoice: 'Pay RizcoReach UAE',
     confirming: 'Confirming your payment',
     paid: 'Payment received',
     void: 'Invoice cancelled',
