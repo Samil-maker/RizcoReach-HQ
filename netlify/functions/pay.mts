@@ -115,6 +115,7 @@ function asDoc(data: unknown): Doc {
   return {
     rev: typeof d.rev === 'number' ? d.rev : 0,
     seq: typeof d.seq === 'number' ? d.seq : 0,
+    day: isObj(d.day) && typeof d.day.on === 'string' && typeof d.day.n === 'number' ? { on: d.day.on, n: d.day.n } : undefined,
     invoices: Array.isArray(d.invoices) ? d.invoices.map(normalizeInvoice) : [],
     plans: Array.isArray(d.plans) ? d.plans.map(normalizePlan) : [],
     settings: normalizeSettings(d.settings),

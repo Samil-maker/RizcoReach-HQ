@@ -109,12 +109,24 @@ test('invoice validation', async () => {
   assert.equal((await post({ client: 'Y', amountAed: 10, number: 'a1' })).data.error, 'number_taken');
 });
 
-test('automatic invoice numbers', async () => {
-  const { create } = setup();
+test('automatic invoice numbers: RR, year, day and month, then that day\'s count', async () => {
+  const { create, call, clock } = setup({ now: Date.UTC(2026, 11, 25, 6, 0) }); // 25 December, 10:00 in Dubai
   const a = await create({ client: 'A', amountAed: 10 });
   const b = await create({ client: 'B', amountAed: 10 });
-  assert.match(a.number, /^RR-\d{4}-0001$/);
-  assert.match(b.number, /^RR-\d{4}-0002$/);
+  assert.equal(a.number, 'RR-2026-2512-1');
+  assert.equal(b.number, 'RR-2026-2512-2');
+  // A number the owner typed that matches the pattern is skipped, not reused.
+  await create({ client: 'C', amountAed: 10, number: 'RR-2026-2512-3' });
+  assert.equal((await create({ client: 'D', amountAed: 10 })).number, 'RR-2026-2512-4');
+  // A deleted invoice's number is not handed out again.
+  const del = await call('/api/pay', { method: 'POST', auth: ADMIN, body: { op: 'delete', id: b.id } });
+  assert.equal(del.data.result.deleted, true);
+  assert.equal((await create({ client: 'E', amountAed: 10 })).number, 'RR-2026-2512-5');
+  // The count starts again each day, and the date is Dubai's: 20:30 UTC on 31 December is 1 January in Dubai.
+  clock.now = Date.UTC(2026, 11, 31, 20, 30);
+  assert.equal((await create({ client: 'F', amountAed: 10 })).number, 'RR-2027-0101-1');
+  clock.now = Date.UTC(2027, 0, 3, 5, 0);
+  assert.equal((await create({ client: 'G', amountAed: 10 })).number, 'RR-2027-0301-1');
 });
 
 test('public page shows the invoice by token only, never internals', async () => {

@@ -130,6 +130,8 @@ export interface Settings {
 export interface Doc {
   rev: number;
   seq: number;
+  /** Today's automatic numbers so far (Dubai date), so a deleted invoice's number is never handed out again. */
+  day?: { on: string; n: number };
   invoices: Invoice[];
   plans: Plan[];
   settings: Settings;
@@ -152,6 +154,21 @@ function random(bytes: number, as: 'hex' | 'base64url'): string {
   return btoa(String.fromCharCode(...buf)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * The next automatic invoice number: RR, the year, the day and month (Dubai date, as dates are written in the
+ * UAE), then that day's count. The 2nd invoice on 25 December 2026 is RR-2026-2512-2.
+ */
+export function nextNumber(doc: Doc, now: number): string {
+  const day = dubaiDay(now);
+  const prefix = `RR-${day.slice(0, 4)}-${day.slice(8, 10)}${day.slice(5, 7)}-`;
+  let n = doc.day && doc.day.on === day ? doc.day.n : 0;
+  let number: string;
+  do number = prefix + ++n;
+  while (doc.invoices.some((x) => x.number.toLowerCase() === number.toLowerCase()));
+  doc.day = { on: day, n };
+  return number;
+}
 export const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : '');
 /** Like `str` but keeps line breaks (addresses, notes, bank details). */
 export const text = (v: unknown, max: number) =>
@@ -415,11 +432,7 @@ export function createInvoice(doc: Doc, raw: unknown, now: number): Invoice | st
   let number = str(raw.number, 40).replace(/[^\w.\/-]/g, '');
   if (number && doc.invoices.some((x) => x.number.toLowerCase() === number.toLowerCase())) return 'number_taken';
   doc.seq += 1;
-  if (!number) {
-    const year = dubaiDay(now).slice(0, 4);
-    do number = `RR-${year}-${String(doc.seq).padStart(4, '0')}`;
-    while (doc.invoices.some((x) => x.number === number) && ++doc.seq);
-  }
+  if (!number) number = nextNumber(doc, now);
   const issuedOn = dubaiDay(now);
   const dueDays = raw.dueDays === undefined || raw.dueDays === '' ? NaN : Number(raw.dueDays);
   const dueOn = isDay(raw.dueOn) ? raw.dueOn : Number.isFinite(dueDays) ? addDays(issuedOn, clamp(Math.round(dueDays), 0, 365)) : '';
