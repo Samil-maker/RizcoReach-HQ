@@ -12,31 +12,40 @@ const el = (tag, props = {}, ...children) => {
 const S = { settings: AS.settings({}), people: {}, run: {}, find: {}, filter: 'all', offer: 'ads', open: new Set() };
 const FILTERS = {
   all: ['Everyone', () => true],
-  you: ['Needs you', (p) => ['replied', 'check'].includes(p.status) && !p.human],
-  hot: ['Replied', (p) => ['answering', 'answered', 'replied', 'later'].includes(p.status)],
-  queue: ['Waiting to send', (p) => p.status === 'queued'],
-  sent: ['Sent', (p) => ['waiting', 'done'].includes(p.status)],
-  over: ['Closed', (p) => ['no', 'talked', 'nowhatsapp', 'stopped'].includes(p.status)],
+  queue: ['Waiting', (p) => p.status === 'queued'],
+  sent: ['Sent', (p) => p.status === 'done'],
+  look: ['To look at', (p) => p.status === 'check'],
+  skipped: ['Skipped', (p) => ['talked', 'nowhatsapp', 'landline', 'stopped'].includes(p.status)],
 };
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /* ------------------------------------------------------------ the run */
 function renderRun() {
   const { run, find, settings } = S;
-  $('[data-dot]').className = run.on ? 'on' : run.alert ? 'bad' : '';
-  $('[data-state]').textContent = run.on ? 'Running' : run.alert ? 'Stopped' : 'Off';
-  const next = run.on && run.nextAt > Date.now() && run.note === 'Waiting before the next message' ? `Next message around ${new Date(run.nextAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : run.note;
-  $('[data-note]').textContent = run.on ? [next, settings.find && find.note].filter(Boolean).join('. ') : run.alert || 'Press Start once. It finds businesses, messages them, follows up and answers by itself while Chrome is open.';
+  const finishing = !run.on && run.job && run.job.kind === 'send';
+  $('[data-dot]').className = run.on || finishing ? 'on' : run.alert ? 'bad' : '';
+  $('[data-state]').textContent = run.on ? 'Running' : finishing ? 'Stopping' : run.alert ? 'Stopped' : 'Off';
+  const next = run.on && run.nextAt > Date.now() && run.note === 'Waiting before the next one' ? `Next one around ${new Date(run.nextAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : run.note;
+  $('[data-note]').textContent = run.on ? [next, settings.find && find.note].filter(Boolean).join('. ') : finishing ? 'Finishing the one it started' : run.alert || run.note || 'Press Start once. It finds businesses and messages them by itself while Chrome is open.';
   const b = $('[data-act=toggle]');
   b.textContent = run.on ? 'Stop' : 'Start';
   b.classList.toggle('stop', !!run.on);
   $('[data-find-alert] span').textContent = find.alert || '';
   $('[data-find-alert]').hidden = !find.alert;
   $('[data-test]').textContent = run.test || '';
-  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? 'Connected' : 'Not connected');
+  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ''}` : 'Not connected');
 }
 
 /* ------------------------------------------------------------- people */
+/** The people the filter and the search leave. */
+function shown() {
+  const q = $('[data-search]').value.trim().toLowerCase();
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  return Object.values(S.people)
+    .filter(FILTERS[S.filter][1])
+    .filter((p) => !q || `${p.business} ${p.instagram}`.toLowerCase().includes(q) || (digits.length > 2 && p.phone.includes(digits)))
+    .sort((a, b) => last(b) - last(a));
+}
 function renderPeople() {
   const people = Object.values(S.people);
   const count = (k) => people.filter(FILTERS[k][1]).length;
@@ -44,10 +53,9 @@ function renderPeople() {
   $('[data-counts]').replaceChildren(
     ...[
       ['Sent today', today, ` of ${S.settings.perDay}`],
-      ['Waiting to send', count('queue')],
-      ['Messaged in total', people.filter((p) => p.sent.length).length],
-      ['Replied', count('hot')],
-      ['Booking link sent', people.filter((p) => p.answers.length).length],
+      ['Waiting', count('queue')],
+      ['Sent in total', people.filter((p) => p.out || p.sent.length).length],
+      ['Skipped', count('skipped')],
     ].map(([label, n, of]) => el('div', {}, el('dt', { textContent: label }), el('dd', {}, String(n), of ? el('small', { textContent: of }) : ''))),
   );
   $('[data-filters]').replaceChildren(
@@ -58,22 +66,20 @@ function renderPeople() {
       return b;
     }),
   );
-  const q = $('[data-search]').value.trim().toLowerCase();
-  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
-  const list = people
-    .filter(FILTERS[S.filter][1])
-    .filter((p) => !q || `${p.business} ${p.instagram}`.toLowerCase().includes(q) || (digits.length > 2 && p.phone.includes(digits)))
-    .sort((a, b) => last(b) - last(a));
+  const list = shown();
+  const rest = $('[data-act=remove]');
+  rest.hidden = !list.length;
+  rest.textContent = `Remove ${list.length === people.length ? 'all' : 'these'} ${list.length}`;
   $('[data-people]').replaceChildren(...list.slice(0, 300).map(row));
   const empty = $('[data-empty]');
   empty.hidden = list.length > 0;
   empty.textContent = people.length ? 'Nobody here.' : S.settings.find ? 'Nobody yet. Press Start and the first businesses show up here in a minute or two.' : 'Nobody yet. Add your own list below, or turn on finding in Settings.';
 }
-const last = (p) => p.replyAt || (p.sent.length ? p.sent[p.sent.length - 1].at : p.addedAt);
+const last = (p) => (p.sent.length ? p.sent[p.sent.length - 1].at : p.addedAt);
 
 function row(p) {
-  const status = p.status === 'waiting' ? `Follow up ${when(p.dueAt).split(',')[0]}` : p.human ? "You're talking to them" : AS.STATUS[p.status];
-  const tone = FILTERS.you[1](p) ? ' you' : ['answering', 'answered'].includes(p.status) ? ' good' : '';
+  const status = p.status === 'queued' && p.out ? `${p.out} of ${AS.PARTS.length} sent` : AS.STATUS[p.status];
+  const tone = p.status === 'check' ? ' you' : p.status === 'done' ? ' good' : '';
   const d = el(
     'details',
     { open: S.open.has(p.id) },
@@ -85,25 +91,26 @@ function row(p) {
     if (!S.open.delete(p.id)) S.open.add(p.id);
     renderPeople();
   };
-  return el('li', {}, d);
+  const x = el('button', { type: 'button', className: 'x', textContent: '×', title: 'Remove', onclick: () => remove([p.id]) });
+  x.setAttribute('aria-label', `Remove ${p.business || AS.showPhone(p.phone)}`);
+  return el('li', {}, d, x);
 }
 function more(p) {
-  const talk = [...p.sent.map((m) => ({ at: m.at, text: m.text })), ...(p.reply ? [{ at: p.replyAt, text: p.reply, them: true }] : [])].sort((a, b) => a.at - b.at);
   const act = (label, msg) => el('button', { type: 'button', className: 'btn quiet', textContent: label, onclick: () => send(msg) });
   const link = (label, href) => el('a', { className: 'btn quiet', textContent: label, href, target: '_blank', rel: 'noopener' });
   return el(
     'div',
     { className: 'more' },
     p.error ? el('p', { textContent: p.error }) : '',
-    ...talk.map((m) => el('div', { className: `bubble${m.them ? ' them' : ''}` }, m.text, el('small', { textContent: when(m.at) }))),
-    ['queued', 'waiting'].includes(p.status) ? el('div', { className: 'bubble next' }, AS.messageFor(p, S.settings), el('small', { textContent: 'Next message' })) : '',
+    ...p.sent.map((m) => el('div', { className: 'bubble' }, m.text, el('small', { textContent: when(m.at) }))),
+    ...(p.status === 'queued' ? (p.blocks || AS.messagesFor(p, S.settings)).slice(p.out).map((t) => el('div', { className: 'bubble next' }, t)) : []),
     el(
       'div',
       { className: 'row' },
       link('Open chat', `https://wa.me/${p.phone.slice(1)}`),
       p.instagram ? link('Instagram', `https://www.instagram.com/${encodeURIComponent(p.instagram)}/`) : '',
+      p.status === 'check' ? act('It was sent', { type: 'person:set', id: p.id, status: 'done' }) : '',
       p.status === 'stopped' ? '' : act('Never message', { type: 'person:set', id: p.id, status: 'stopped' }),
-      act('Delete', { type: 'person:delete', id: p.id }),
     ),
   );
 }
@@ -120,7 +127,7 @@ function renderMessages() {
   );
   const offer = S.offer;
   $('[data-messages]').replaceChildren(
-    ...Object.entries(AS.MESSAGE_LABELS).map(([key, label]) => {
+    ...Object.entries(AS.PART_LABELS).map(([key, label]) => {
       const box = el('textarea', { value: AS.template(S.settings, offer, key) });
       box.setAttribute('aria-label', label);
       const problem = el('span', { className: 'problem' });
@@ -158,15 +165,14 @@ function renderSettings() {
     if (f.name === 'days') f.checked = s.days.includes(Number(f.value));
     else if (f.type === 'checkbox') f.checked = !!s[f.name];
     else if (LISTS.includes(f.name)) f.value = s[f.name].join('\n');
-    else if (/^followDay\d$/.test(f.name)) f.value = s.followDays[f.name.slice(-1)];
     else f.value = s[f.name];
   }
 }
 form.onsubmit = async (e) => {
   e.preventDefault();
-  const patch = { days: $$('[name=days]:checked', form).map((f) => Number(f.value)), followDays: [form.followDay0.value, form.followDay1.value] };
+  const patch = { days: $$('[name=days]:checked', form).map((f) => Number(f.value)) };
   for (const f of form.elements) {
-    if (!f.name || f.name === 'days' || /^followDay/.test(f.name)) continue;
+    if (!f.name || f.name === 'days') continue;
     patch[f.name] = f.type === 'checkbox' ? f.checked : LISTS.includes(f.name) ? f.value.split('\n') : f.value.trim();
   }
   await send({ type: 'settings:save', patch });
@@ -178,9 +184,10 @@ form.onsubmit = async (e) => {
 async function addList(text) {
   const out = $('[data-added]');
   const r = await send({ type: 'people:add', list: AS.parseList(text) });
-  out.textContent = r.error || [`${r.added} added`, r.known && `${r.known} messaged or here already`, r.bad && `${r.bad} with no usable number`].filter(Boolean).join(', ');
+  out.textContent = r.error || [`${r.added} added`, r.known && `${r.known} messaged or here already`, r.office && `${r.office} left out (not a UAE mobile)`, r.bad && `${r.bad} with no number`].filter(Boolean).join(', ');
   if (r.added) $('[data-list]').value = '';
 }
+const remove = (ids) => send({ type: 'people:remove', ids });
 const ACTIONS = {
   toggle: () => send({ type: S.run.on ? 'stop' : 'start' }),
   'find-resume': () => send({ type: 'find:resume' }),
@@ -197,11 +204,16 @@ const ACTIONS = {
     out.textContent = r.error || `Connected as @${r.username}`;
     if (!r.error) $$('[data-ig]').forEach((i) => (i.value = ''));
   },
+  remove: () => {
+    const ids = shown().map((p) => p.id);
+    const waiting = shown().filter(FILTERS.queue[1]).length;
+    if (confirm(`Remove ${ids.length} from the list?${waiting ? ` ${waiting} of them won't be messaged.` : ''}`)) remove(ids);
+  },
   export: () => {
     const cell = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
-    const rows = Object.values(S.people).map((p) => [p.business, p.phone.slice(1), p.instagram, AS.OFFERS[p.offer].label, AS.STATUS[p.status], p.sent.length ? new Date(p.sent[0].at).toISOString().slice(0, 10) : '', p.reply]);
-    const csv = [['business', 'phone', 'instagram', 'offer', 'status', 'first_message', 'reply'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
-    const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), download: `auto-sender-${AS.dayKey(Date.now())}.csv` });
+    const rows = Object.values(S.people).map((p) => [p.business, p.phone.slice(1), p.instagram, AS.OFFERS[p.offer].label, AS.STATUS[p.status], p.sent.length ? new Date(p.sent[0].at).toISOString().slice(0, 10) : '']);
+    const csv = [['business', 'phone', 'instagram', 'offer', 'status', 'sent'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), download: `rizcoreach-auto-sender-${AS.dayKey(Date.now())}.csv` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   },

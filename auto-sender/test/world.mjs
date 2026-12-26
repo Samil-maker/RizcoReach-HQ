@@ -1,7 +1,19 @@
 // Stand-ins for WhatsApp Web, Google and Meta's API, built the way those pages are built today as far as anyone can
 // see from outside. Nothing here talks to a real service.
 export const chats = {}; // by number without the plus: [{ mine, text }]
-export const world = { notOnWhatsapp: new Set(), warning: '', loggedOut: false, deaf: false, ids: false, googleWall: false, opened: [], searches: [], greets: {} };
+export const world = {
+  notOnWhatsapp: new Set(),
+  warning: '',
+  loggedOut: false,
+  ids: false, // a version of the page with message ids
+  noPaste: false, // a version of the page that ignores a paste
+  shows: '', // what goes wrong once Send is pressed: 'covered' (sent, not drawn), 'nothing' (sent, no sign of it), 'lost' (not sent)
+  googleWall: false,
+  opened: [], // every chat that was opened: { phone, text }
+  typed: [], // every number something was typed to
+  searches: [],
+  greets: {},
+};
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const show = (n) => n.replace(/^971(\d\d)(\d{3})(\d{4})$/, '+971 $1 $2 $3');
@@ -17,29 +29,42 @@ function whatsapp(url) {
   if (world.loggedOut) return '<h1>Steps to log in</h1><p>Scan the QR code with your phone</p><canvas></canvas>';
   const phone = url.pathname === '/send' ? url.searchParams.get('phone') : '';
   const text = url.searchParams.get('text') || '';
-  if (phone) world.opened.push(phone);
+  if (phone) world.opened.push({ phone, text });
   // Like the real page, the chat list is live.
   const list = `<div id="side"><div id="pane-side">${rows()}</div></div><script>
     setInterval(async () => (document.querySelector('#pane-side').innerHTML = await (await fetch('/mock/list')).text()), 300);
   </script>`;
   if (!phone) return list;
-  if (world.notOnWhatsapp.has(phone)) return `${list}<div role="dialog"><p>Phone number shared via url is invalid.</p><button>OK</button></div>`;
+  if (world.notOnWhatsapp.has(phone)) return `${list}<div role="dialog"><div>The number ${show(phone)} isn't on WhatsApp.</div><button onclick="this.parentNode.remove()"><span>OK</span></button></div>`;
   const warning = world.warning ? `<div role="dialog">${esc(world.warning)}</div>` : '';
   return `${list}<div id="wait" role="dialog">Starting chat <button>Cancel</button></div>${warning}<div id="app"></div>
   <script>
     history.replaceState(null, '', '/');
     setTimeout(() => {
       document.querySelector('#wait').remove();
-      document.querySelector('#app').innerHTML = '<div id="main"><header>${show(phone)}</header><div id="log"></div><footer><div contenteditable="true" role="textbox"></div><button aria-label="Send"><span data-icon="wds-ic-send-filled"></span></button></footer></div>';
+      document.querySelector('#app').innerHTML = '<div id="main"><header>${show(phone)}</header><div id="log"></div><footer><div contenteditable="true" role="textbox"></div><button></button></footer></div>';
       const box = document.querySelector('footer [contenteditable]');
-      box.innerText = ${JSON.stringify(text)};
+      const button = document.querySelector('footer button');
+      // The button is a microphone until there is something to send.
+      const fill = (t) => {
+        box.innerText = t;
+        button.innerHTML = t ? '<span data-icon="wds-ic-send-filled"></span>' : '<span data-icon="mic"></span>';
+        if (t) fetch('/mock/typed?phone=${phone}');
+      };
+      fill(${JSON.stringify(text)});
+      box.addEventListener('paste', (e) => {
+        e.preventDefault();
+        const t = e.clipboardData.getData('text/plain');
+        const all = String(getSelection()).trim() === box.innerText.trim();
+        if (!${world.noPaste}) setTimeout(() => fill(all ? t : box.innerText + t), 50);
+      });
       setTimeout(() => (document.querySelector('#log').innerHTML = ${JSON.stringify((chats[phone] || []).map(bubble).join(''))}), 300);
-      document.querySelector('footer button').onclick = async () => {
+      button.onclick = async () => {
         const text = box.innerText;
-        const { html } = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ phone: '${phone}', text }) })).json();
-        if (!html) return;
-        box.innerText = '';
-        document.querySelector('#log').innerHTML = html;
+        if (!text) return;
+        const { html, empty } = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ phone: '${phone}', text }) })).json();
+        if (empty) fill('');
+        if (html) document.querySelector('#log').innerHTML = html;
       };
     }, 500);
   </script>`;
@@ -50,6 +75,8 @@ const BUSINESSES = [
   ['fitlab.dxb', 'Fit Lab (@fitlab.dxb) • Instagram photos and videos', 'Gym in Dubai. wa.me/971501111112'],
   ['quiet.cafe', 'Quiet Cafe (@quiet.cafe) • Instagram photos and videos', 'Coffee. 050 111 1113'],
   ['lotus.spa', 'Lotus Spa (@lotus.spa) • Instagram photos and videos', 'WhatsApp 050 111 1114'],
+  ['office.ae', 'Office Interiors (@office.ae) • Instagram photos and videos', 'Interior design. Call 04 111 1116 or 800 1116'],
+  ['tiny.gym', 'Tiny Gym (@tiny.gym) • Instagram photos and videos', '90 Followers, 12 Following, 4 Posts. WhatsApp 050 111 1117'],
   ['nonumber', 'Bloom Flowers (@nonumber) • Instagram photos and videos', 'Flowers in Dubai. DM to order'],
 ];
 function google(url) {
@@ -61,12 +88,14 @@ function google(url) {
 
 const API = {
   me: { biography: 'x', media: { data: [{ timestamp: new Date().toISOString() }] } },
-  'glow.ae': { biography: 'Salon', website: 'https://linktr.ee/glow', media: { data: [{ timestamp: new Date().toISOString() }] } },
-  nonumber: { biography: 'Flowers 050 111 1115', website: 'https://bloom.example', media: { data: [{ timestamp: new Date().toISOString() }] } },
+  'glow.ae': { biography: 'Salon', website: 'https://linktr.ee/glow', media_count: 30, media: { data: [{ timestamp: new Date().toISOString() }] } },
+  nonumber: { biography: 'Flowers 04 111 1115 / 050 111 1115', website: 'https://bloom.example', media_count: 64, media: { data: [{ timestamp: new Date().toISOString() }] } },
+  'fitlab.dxb': { biography: 'Gym', media_count: 12, media: { data: [{ timestamp: new Date().toISOString() }] } },
   'quiet.cafe': { biography: '050 111 1113', media: { data: [{ timestamp: '2024-01-01T10:00:00+0000' }] } },
 };
 function graph(url) {
-  if (url.searchParams.get('access_token') !== 'good-token') return { error: { message: 'Invalid OAuth access token', code: 190 } };
+  if (!url.pathname.endsWith('/oauth/access_token') && url.searchParams.get('access_token') !== 'good-token') return { error: { message: 'Invalid OAuth access token', code: 190 } };
+  if (url.pathname.endsWith('/oauth/access_token')) return { access_token: 'good-token', expires_in: 5184000 };
   if (url.pathname.endsWith('/me/accounts')) return { data: [{}, { instagram_business_account: { id: '1784', username: 'me' } }] };
   const handle = (url.searchParams.get('fields').match(/username\(([^)]+)\)/) || [])[1];
   return API[handle] ? { business_discovery: API[handle] } : { error: { message: 'Invalid user id', code: 110 } };
@@ -83,11 +112,15 @@ export async function handler(req, res) {
     let body = '';
     for await (const c of req) body += c;
     const { phone, text } = JSON.parse(body);
-    (chats[phone] ||= []).push({ mine: true, text });
-    if (world.deaf) return json({}); // it went, but the page never shows it
-    if (world.greets[phone]) chats[phone].push({ mine: false, text: world.greets[phone] });
-    return json({ html: chats[phone].map(bubble).join('') });
+    if (world.shows === 'lost') return json({});
+    const list = (chats[phone] ||= []);
+    list.push({ mine: true, text });
+    if (world.shows === 'nothing') return json({});
+    if (world.shows === 'covered') return json({ empty: true });
+    if (world.greets[phone] && list.length === 1) list.push({ mine: false, text: world.greets[phone] });
+    return json({ empty: true, html: list.map(bubble).join('') });
   }
+  if (host === 'web.whatsapp.com' && url.pathname === '/mock/typed') return world.typed.push(url.searchParams.get('phone')), res.end();
   if (host === 'web.whatsapp.com' && url.pathname === '/mock/list') return res.end(rows());
   if (host === 'web.whatsapp.com') return html(whatsapp(url));
   res.writeHead(404);

@@ -1,11 +1,13 @@
-/* Auto Sender: the worker that runs it. Every half minute it looks at what is next: answer a reply, read a new one,
-   send a due message, or search for more businesses. One WhatsApp job at a time, in its own window, on your own
-   WhatsApp Web. Anything unexpected on WhatsApp (a warning, a login page, a message it can't confirm) stops the
-   sending and tells you: it never tries to get past it, and it never sends the same message twice. */
+/* Auto Sender: the worker that runs it. Every half minute it looks at what is next: message the next business, or
+   search for more. One WhatsApp chat at a time, in its own window, on your own WhatsApp Web. Each business gets three
+   messages and nothing after that: what they answer is yours. A number that isn't on WhatsApp is skipped. A warning
+   or a login page on WhatsApp stops the sending and tells you: it never tries to get past it, and it never sends the
+   same message twice. */
 importScripts('lib/core.js');
 
 const WA = 'https://web.whatsapp.com/';
-const OPEN_LIMIT = 4 * 60000; // a WhatsApp job that takes longer than this has gone wrong
+const OPEN_LIMIT = 3 * 60000; // a chat in which nothing happened for this long has gone wrong
+const SKIP_GAP = 15000; // before the next one, after a number that got no message
 const SEARCH_LIMIT = 60000;
 const SEARCH_GAP = [90000, 210000];
 const local = chrome.storage.local;
@@ -24,8 +26,8 @@ async function load() {
   return {
     settings: AS.settings(s.settings),
     people: s.people || {},
-    seen: s.seen || {}, // everyone ever messaged or deleted, by number and @handle, so nobody is messaged twice
-    run: { on: false, nextAt: 0, tabId: null, job: null, alert: '', note: '', sent: {}, ...(s.run || {}) },
+    seen: s.seen || {}, // everyone ever messaged or removed, by number and @handle, so nobody is messaged twice
+    run: { on: false, nextAt: 0, tabId: null, job: null, alert: '', note: '', sent: {}, slow: 0, doubts: 0, pauseUntil: 0, ...(s.run || {}) },
     find: { nextAt: 0, job: null, alert: '', note: '', fails: 0, count: {}, ...(s.find || {}) },
     searches: s.searches || {},
   };
@@ -35,6 +37,14 @@ const remember = (s, p) => {
   s.seen[p.phone] = now();
   if (p.instagram) s.seen['@' + p.instagram.toLowerCase()] = now();
 };
+/** What version 1 saved, once. Every change waits for it (see `locked`). */
+const upgrade = async () => {
+  const s = await local.get(['version', 'settings', 'people', 'run']);
+  if (s.version === 2) return;
+  if (s.settings || s.people) await local.set({ ...AS.upgrade(s), run: { ...(s.run || {}), on: false, job: null, alert: '', note: '', test: '' } });
+  await local.set({ version: 2 });
+};
+locked(upgrade);
 const today = () => AS.dayKey(now());
 const bump = (counts) => ({ [today()]: (counts[today()] || 0) + 1 }); // only today's count matters
 
@@ -69,14 +79,14 @@ async function waTab(s) {
   s.run.tabId = win.tabs[0].id;
   return win.tabs[0];
 }
-const lastSent = (p) => (p.sent.length ? p.sent[p.sent.length - 1].text : '');
 const ask = (tabId, msg) => chrome.tabs.sendMessage(tabId, msg).catch(() => null);
 
+/** Opens the chat. The page script (content/whatsapp.js) does the rest: it looks at the chat before a word is typed. */
 async function startJob(s, tab, job) {
   s.run.job = { ...job, no: now(), startedAt: now(), phase: 'opening' };
   await save(s, 'run', 'people');
-  const url = `${WA}send?phone=${job.phone.slice(1)}${job.text ? `&text=${encodeURIComponent(job.text)}` : ''}`;
-  await chrome.tabs.update(tab.id, { url, active: true, autoDiscardable: false });
+  const text = job.link ? `&text=${encodeURIComponent(job.blocks[job.at])}` : ''; // WhatsApp's own way to fill in a message, when pasting it didn't work
+  await chrome.tabs.update(tab.id, { url: `${WA}send?phone=${job.phone.slice(1)}${text}`, active: true, autoDiscardable: false });
 }
 
 /* ---------------------------------------------------------- each turn */
@@ -91,19 +101,27 @@ const tickIn = (ms) => {
 async function turn() {
   const s = await load();
   const t = now();
-  const open = s.run.on && AS.inHours(s.settings, t);
+  const open = s.run.on && AS.openDay(s.settings, t);
   if (open) chrome.power.requestKeepAwake('system');
   else chrome.power.releaseKeepAwake();
   badge(s);
 
   if (s.find.job && t - s.find.job.startedAt > SEARCH_LIMIT) await searchDone(s, { error: 'Google did not answer' });
   if (s.run.job) {
-    if (t - s.run.job.startedAt > OPEN_LIMIT) await jobDone(s, s.run.job.phase === 'sending' ? { kind: 'unsure' } : { kind: 'slow' });
+    if (t - s.run.job.startedAt > OPEN_LIMIT) await jobDone(s, { kind: 'slow' });
     return;
   }
-  if (!s.run.on) return;
-  if (!open) {
-    s.run.note = AS.waitReason({ ...s, sentToday: 0, nextAt: 0, now: t });
+  if (!s.run.on || t < s.run.pauseUntil) return;
+  const next = AS.next(s.people);
+  if (!next && !s.settings.find) {
+    Object.assign(s.run, { on: false, note: 'Finished. Everyone on your list has been messaged' });
+    notify('Your list is finished', 'Everyone on it has been messaged. Add more and press Start to go on');
+    badge(s);
+    return save(s, 'run');
+  }
+  const wait = AS.waitReason({ ...s, sentToday: s.run.sent[today()] || 0, nextAt: s.run.nextAt, now: t });
+  if (!open && wait) {
+    s.run.note = wait;
     return save(s, 'run');
   }
 
@@ -118,29 +136,10 @@ async function turn() {
     s.run.note = "You're typing in WhatsApp. Waiting until you're done";
     return save(s, 'run');
   }
-  for (const r of AS.repliesIn(view && view.chats, s.people, t)) {
-    const p = s.people[r.id];
-    Object.assign(p, { peek: r.preview, unread: true, looks: (p.looks || []).filter((at) => at > t) });
-  }
-
-  const all = Object.values(s.people);
-  const answer = all.find((p) => p.status === 'answering');
-  const unread = all.find((p) => p.unread);
-  const wait = AS.waitReason({ ...s, sentToday: s.run.sent[today()] || 0, nextAt: s.run.nextAt, now: t });
-  if (answer) {
-    s.run.note = `Answering ${answer.business || AS.showPhone(answer.phone)}`;
-    return startJob(s, tab, { id: answer.id, phone: answer.phone, kind: 'send', key: answer.answer, text: AS.messageFor(answer, s.settings, answer.answer), last: lastSent(answer) });
-  }
-  if (unread) {
-    unread.unread = false;
-    s.run.note = `Reading the reply from ${unread.business || AS.showPhone(unread.phone)}`;
-    return startJob(s, tab, { id: unread.id, phone: unread.phone, kind: 'read', last: lastSent(unread) });
-  }
   if (!wait) {
-    const p = AS.next(s.people, t, s.settings.followUps);
-    const key = AS.STEPS[p.step];
-    s.run.note = `Messaging ${p.business || AS.showPhone(p.phone)}`;
-    return startJob(s, tab, { id: p.id, phone: p.phone, kind: 'send', key, text: AS.messageFor(p, s.settings, key), last: lastSent(p) });
+    if (!AS.unfinished(next)) next.blocks = AS.messagesFor(next, s.settings, t); // kept, so what is left goes out as it was written
+    s.run.note = `Messaging ${next.business || AS.showPhone(next.phone)}`;
+    return startJob(s, tab, { id: next.id, phone: next.phone, kind: 'send', blocks: next.blocks, at: next.out, doubt: next.doubt, link: !!next.link });
   }
   s.run.note = wait;
   await maybeSearch(s, tab);
@@ -151,45 +150,66 @@ async function turn() {
 async function jobDone(s, result) {
   const job = s.run.job;
   s.run.job = null;
-  // Send was pressed: whatever went wrong after that, the message may be out, so it is never sent again.
-  if (job.phase === 'sending' && !['sent', 'unsure'].includes(result.kind)) result = { kind: 'unsure', warning: result.stop };
-  if (job.kind === 'test') {
-    s.run.test = result.kind === 'sent' ? 'Sent. Check your phone' : result.stop || (result.kind === 'nowhatsapp' ? 'That number is not on WhatsApp' : 'It could not be confirmed. Look at the WhatsApp window');
-    return save(s, 'run');
-  }
-  const before = s.people[job.id];
-  if (!before) return save(s, 'run');
-  const name = before.business || AS.showPhone(before.phone);
+  // Send was pressed and the page can't say what became of it: the message may be out, so it is never pressed again.
+  if (job.phase === 'sending' && !result.safe && ['slow', 'part'].includes(result.kind)) result = { kind: 'unsure' };
+  if (job.kind === 'test') return testDone(s, job, result);
+  const p = s.people[job.id];
+  if (!p) return save(s, 'run');
+  const name = p.business || AS.showPhone(p.phone);
+  if (result.safe) p.doubt = false;
+  p.link = false;
+  p.error = '';
 
-  if (result.kind === 'slow') {
-    // Nothing was sent, so it is safe to try again. Three in a row means WhatsApp Web is not working.
-    s.run.slow = (s.run.slow || 0) + 1;
-    if (job.kind === 'read') s.people[job.id] = { ...before, unread: true };
-    if (s.run.slow >= 3) halt(s, "WhatsApp Web isn't opening chats. Check the internet and the WhatsApp window, then press Start");
-  } else if (result.kind === 'stop') {
-    halt(s, result.stop);
-  } else if (result.kind !== 'cancelled') {
-    s.run.slow = 0;
-    const p = AS.after(before, { ...result, key: job.key, text: job.text }, s.settings, now());
-    s.people[job.id] = p;
-    if (result.kind === 'sent' || result.kind === 'unsure') {
+  switch (result.kind) {
+    case 'sent':
+      p.status = 'done';
+      s.run.doubts = 0;
+      s.run.nextAt = now() + AS.gap(s.settings);
+      if (result.warning) halt(s, result.warning);
+      break;
+    case 'talked':
+    case 'nowhatsapp':
+      p.status = result.kind;
       remember(s, p);
-      if (AS.STEPS.includes(job.key)) {
-        s.run.sent = bump(s.run.sent);
-        s.run.nextAt = now() + AS.gap(s.settings);
+      s.run.slow = 0;
+      s.run.nextAt = now() + SKIP_GAP;
+      break;
+    case 'unsure':
+      if (!job.doubt) {
+        p.doubt = true; // the chat is opened again first, to see if it is there
+        break;
       }
-    } else if (['talked', 'nowhatsapp'].includes(result.kind)) {
-      remember(s, p);
-      s.run.nextAt = now() + 20000;
-    }
-    if (result.kind === 'unsure' && !result.warning) halt(s, `WhatsApp didn't confirm the message to ${name}. Look at the chat, then press Start`);
-    if (result.warning) halt(s, result.warning);
-    if (p.status === 'answered') notify(`${name} replied`, 'They got your answer with the booking link');
-    if (result.kind === 'reply' && ['replied', 'later'].includes(p.status)) notify(`${name} replied`, p.reply || 'Open the chat to answer');
+      p.status = 'check';
+      p.error = `WhatsApp didn't show message ${p.out + 1} of 3 as sent. Open the chat to see`;
+      s.run.nextAt = now() + AS.gap(s.settings);
+      if (++s.run.doubts >= 3) halt(s, "WhatsApp didn't show the last three messages as sent. Look at the WhatsApp window, then press Start");
+      break;
+    case 'busy': // you clicked or typed in the WhatsApp window: you go first
+      s.run.pauseUntil = now() + 20000;
+      break;
+    case 'stop':
+      halt(s, result.stop);
+      break;
+    case 'part':
+    case 'slow':
+      if (result.kind === 'part' && !job.link) {
+        p.link = true;
+        break;
+      }
+      s.run.slow++;
+      if (s.run.slow >= 3) halt(s, "WhatsApp Web isn't opening chats. Check the internet and the WhatsApp window, then press Start");
+      break;
   }
+  if (p.status !== 'queued') delete p.blocks;
   await save(s, 'run', 'people', 'seen');
   badge(s);
-  if (s.run.on) tickIn(8000);
+  if (s.run.on) tickIn(1500);
+}
+
+async function testDone(s, job, result) {
+  if (result.kind === 'part' && !job.link) return startJob(s, await waTab(s), { ...job, link: true });
+  s.run.test = { sent: 'Sent. Check your phone', nowhatsapp: 'That number is not on WhatsApp', busy: "Leave the WhatsApp window alone while it's sending, then try again" }[result.kind] || result.stop || 'It could not be confirmed. Look at the WhatsApp window';
+  return save(s, 'run');
 }
 
 /* ------------------------------------------------------------- finding */
@@ -255,10 +275,10 @@ async function graph(path, params) {
   }
 }
 const lookup = (settings, handle) =>
-  graph(settings.igAccountId, { access_token: settings.igToken, fields: `business_discovery.username(${handle}){biography,website,media.limit(3){timestamp}}` });
+  graph(settings.igAccountId, { access_token: settings.igToken, fields: `business_discovery.username(${handle}){biography,website,media_count,media.limit(3){timestamp}}` });
 const time = (t) => Date.parse(String(t || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) || 0;
 
-/** Keeps the businesses that posted lately, with the number and link from their bio. */
+/** Keeps the businesses that posted lately and often enough, with the number and link from their bio. */
 async function checkInstagram(s, found) {
   const out = [];
   const have = new Set(Object.values(s.people).map((p) => p.instagram.toLowerCase()));
@@ -276,7 +296,7 @@ async function checkInstagram(s, found) {
     s.find.igAlert = '';
     const b = r.business_discovery || {};
     const posts = ((b.media || {}).data || []).map((m) => time(m.timestamp));
-    const kept = AS.withInstagram(f, { bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts) }, s.settings, now());
+    const kept = AS.withInstagram(f, { bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts), posts: b.media_count }, s.settings, now());
     if (kept && kept.phone) out.push(kept);
   }
   return out;
@@ -284,11 +304,13 @@ async function checkInstagram(s, found) {
 
 async function connectInstagram({ token, appId, appSecret }) {
   let igToken = String(token || '').trim();
+  let igUntil = 0;
   if (!igToken) return { error: 'Paste the access token first' };
   if (appId && appSecret) {
     const long = await graph('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: appId.trim(), client_secret: appSecret.trim(), fb_exchange_token: igToken });
     if (long.error) return { error: long.error };
     igToken = long.access_token || igToken;
+    igUntil = long.expires_in ? now() + long.expires_in * 1000 : 0;
   }
   const pages = await graph('me/accounts', { access_token: igToken, fields: 'instagram_business_account{id,username}' });
   if (pages.error) return { error: pages.error };
@@ -298,7 +320,7 @@ async function connectInstagram({ token, appId, appSecret }) {
   if (test.error) return { error: `Your account reads fine, but looking up a business failed: ${test.error}` };
   await locked(async () => {
     const s = await load();
-    Object.assign(s.settings, { igToken, igAccountId: account.id });
+    Object.assign(s.settings, { igToken, igAccountId: account.id, igUser: account.username, igUntil });
     s.find.igAlert = '';
     await save(s, 'settings', 'find');
   });
@@ -306,6 +328,9 @@ async function connectInstagram({ token, appId, appSecret }) {
 }
 
 /* ------------------------------------------------------------- messages */
+/** A chat that is opening and has had nothing sent yet. */
+const notStarted = (job) => !!job && job.phase === 'opening' && !job.at && !job.doubt;
+
 const handlers = {
   /* from the WhatsApp page */
   sleep: ({ ms }) => new Promise((r) => setTimeout(() => r(true), Math.min(ms, 5000))), // page timers sleep in a covered window, these don't
@@ -313,13 +338,36 @@ const handlers = {
     const { run } = await load();
     return run.job && run.job.phase === 'opening' && sender.tab && sender.tab.id === run.tabId ? run.job : null;
   },
-  /** Asked right before Send is pressed: from here on the message is never tried again by itself. */
-  'wa:sending': ({ no }) =>
+  /** Asked right before Send is pressed: from here on that message is never tried again without looking first. */
+  'wa:sending': ({ no, at }) =>
     locked(async () => {
       const s = await load();
-      if (!s.run.job || s.run.job.no !== no || s.run.job.phase !== 'opening') return false;
-      s.run.job.phase = 'sending';
-      await save(s, 'run');
+      const job = s.run.job;
+      if (!job || job.no !== no || job.phase === 'sending') return false;
+      Object.assign(job, { phase: 'sending', at });
+      const p = s.people[job.id];
+      if (p) {
+        p.doubt = true;
+        remember(s, p);
+      }
+      await save(s, 'run', 'people', 'seen');
+      return true;
+    }),
+  /** WhatsApp shows message `at` in the chat. */
+  'wa:out': ({ no, at }) =>
+    locked(async () => {
+      const s = await load();
+      const job = s.run.job;
+      if (!job || job.no !== no) return false;
+      Object.assign(job, { phase: 'between', at: at + 1, startedAt: now(), link: false });
+      s.run.slow = 0;
+      const p = s.people[job.id];
+      if (p) {
+        if (!p.out) s.run.sent = bump(s.run.sent);
+        Object.assign(p, { out: at + 1, doubt: false, sent: [...p.sent, { at: now(), text: job.blocks[at] }] });
+      }
+      await save(s, 'run', 'people');
+      badge(s);
       return true;
     }),
   'wa:result': ({ no, result }) =>
@@ -344,7 +392,7 @@ const handlers = {
   start: async () => {
     await locked(async () => {
       const s = await load();
-      Object.assign(s.run, { on: true, alert: '', note: 'Starting', slow: 0 });
+      Object.assign(s.run, { on: true, alert: '', note: 'Starting', slow: 0, doubts: 0, pauseUntil: 0 });
       await save(s, 'run');
     });
     tick();
@@ -354,7 +402,7 @@ const handlers = {
     await locked(async () => {
       const s = await load();
       Object.assign(s.run, { on: false, note: '', alert: '' });
-      if (s.run.job && s.run.job.phase === 'opening') s.run.job = null; // not sent yet: the page is told no when it asks
+      if (notStarted(s.run.job)) s.run.job = null; // the page is told no when it asks. Someone who got the hello gets the rest too
       await save(s, 'run');
       badge(s);
     });
@@ -391,30 +439,41 @@ const handlers = {
     locked(async () => {
       const s = await load();
       const p = s.people[id];
-      if (!p || !AS.STATUS[status]) return false;
-      s.people[id] = { ...p, status, error: '', dueAt: status === 'queued' ? now() : p.dueAt };
-      await save(s, 'people');
-      return true;
-    }),
-  'person:delete': ({ id }) =>
-    locked(async () => {
-      const s = await load();
-      if (!s.people[id]) return false;
-      remember(s, s.people[id]);
-      delete s.people[id];
+      if (!p || !['done', 'stopped'].includes(status)) return false;
+      Object.assign(p, { status, error: '' });
+      remember(s, p);
       await save(s, 'people', 'seen');
       return true;
+    }),
+  /** Takes people off the list. Whoever is being messaged this minute stays. */
+  'people:remove': ({ ids }) =>
+    locked(async () => {
+      const s = await load();
+      let removed = 0;
+      for (const id of ids) {
+        const p = s.people[id];
+        if (!p) continue;
+        if (s.run.job && s.run.job.id === id) {
+          if (!notStarted(s.run.job)) continue;
+          s.run.job = null;
+        }
+        for (const key of [p.phone, p.instagram && '@' + p.instagram.toLowerCase()]) if (key && !s.seen[key]) s.seen[key] = p.sent.length ? now() : 'removed';
+        delete s.people[id];
+        removed++;
+      }
+      await save(s, 'people', 'seen', 'run');
+      return { removed };
     }),
   test: ({ phone, offer }) =>
     locked(async () => {
       const s = await load();
       const number = AS.phone(phone);
       if (!number) return { error: 'Type your WhatsApp number, for example 050 123 4567' };
-      if (s.run.job) return { error: 'A message is on its way. Try again in a minute' };
+      if (s.run.job) return { error: 'Someone is being messaged right now. Try again in a minute' };
       s.run.test = 'Opening WhatsApp';
       const sample = AS.person({ phone: number, business: 'Glow Salon', instagram: 'glowsalon', offer }, s.settings);
       const tab = await waTab(s);
-      await startJob(s, tab, { id: 'test', phone: number, kind: 'test', key: 'first', text: AS.messageFor(sample, s.settings) });
+      await startJob(s, tab, { id: 'test', phone: number, kind: 'test', blocks: AS.messagesFor(sample, s.settings, now()), at: 0 });
       return { ok: true };
     }),
   'instagram:connect': connectInstagram,

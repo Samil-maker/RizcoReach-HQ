@@ -2,8 +2,8 @@
 
 RizcoReach is Samil's Dubai agency (websites and Meta ads). Elheen (elheen.com) is the side business, a booking
 system, run as the "booking" campaign. `lead-hunter/` is the Chrome extension that finds leads, `cold-email/` the
-Python cold email system that runs on Samil's Mac, `auto-sender/` a separate Chrome extension that finds, messages,
-follows up and answers businesses on WhatsApp by itself.
+Python cold email system that runs on Samil's Mac, `auto-sender/` a separate Chrome extension that finds
+businesses and messages them on WhatsApp by itself.
 
 ## Everything follows Alex Hormozi's principles
 
@@ -36,8 +36,9 @@ links are `MEETING_LINK`, `FORM_LINK` and `ELHEEN_LINK`. Elheen emails never men
 
 - No Instagram scraping, and no automated Instagram messages.
 - Automated WhatsApp messages only in `auto-sender/`: Samil asked for them in December 2026, knowing they break
-  WhatsApp's terms and can cost the number. It keeps its daily limit (50 at most), never messages someone who said no,
-  never sends the same message twice, and has nothing to hide itself from WhatsApp. Everywhere else they are sent by hand.
+  WhatsApp's terms and can cost the number. It keeps its daily limit (100 businesses at most), messages UAE mobiles only
+  (never 04, 06, 800 or another office number), sends each business its three messages once and nothing after them
+  (Samil answers the replies), and has nothing to hide itself from WhatsApp. Everywhere else they are sent by hand.
 - A checkpoint, captcha, login wall or "temporarily blocked" page pauses that source and alerts Samil. Never get
   past it.
 - Don't fake data. Keep API keys and personal email addresses out of commits, logs, backups and outside services.

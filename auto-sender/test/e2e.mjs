@@ -1,7 +1,7 @@
 // End to end: a real Chromium with the extension in it, against stand-ins for WhatsApp Web, Google and Meta's API
 // (test/world.mjs). No real traffic leaves the machine.
 //   node auto-sender/test/e2e.mjs [--shots <dir>]        all parts, side by side
-//   node auto-sender/test/e2e.mjs --part replies          one part, each has its own browser
+//   node auto-sender/test/e2e.mjs --part sending          one part, each has its own browser
 // Needs Playwright (global or local) and openssl.
 import { createRequire } from 'node:module';
 import { execSync, spawn } from 'node:child_process';
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { chats, world, handler } from './world.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-const PARTS = ['replies', 'followups', 'stops', 'trouble', 'setup'];
+const PARTS = ['sending', 'list', 'confirming', 'covered', 'typing', 'yours', 'trouble', 'walls', 'setup'];
 const PART = arg('--part');
 if (!PART) {
   const codes = await Promise.all(PARTS.map((p) => new Promise((r) => spawn(process.execPath, [...process.argv.slice(1), '--part', p], { stdio: 'inherit' }).on('close', r))));
@@ -72,185 +72,261 @@ try {
   const start = () => page.evaluate(() => chrome.runtime.sendMessage({ type: 'start' }));
   /** What you do in the WhatsApp window: close the warning, or log in. */
   const closeIt = async () => {
-    await ctx.pages().find((p) => p.url().startsWith('https://web.whatsapp.com')).goto('https://web.whatsapp.com/');
+    await wa().goto('https://web.whatsapp.com/');
   };
   const sentToday = async () => ((await get('run')).sent || {})[await sw.evaluate(() => today())] || 0;
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { days: [0, 1, 2, 3, 4, 5, 6], from: '00:00', to: '23:59', gapMin: 0, gapMax: 0, followUps: 1 } }));
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { days: [0, 1, 2, 3, 4, 5, 6], gapMin: 0, gapMax: 0, minPosts: 5 } }));
+  const save = (patch) => page.evaluate((patch) => chrome.runtime.sendMessage({ type: 'settings:save', patch }), patch);
+  const wa = () => ctx.pages().find((p) => p.url().startsWith('https://web.whatsapp.com'));
+  const texts = (n) => (chats[n] || []).filter((m) => m.mine).map((m) => m.text);
 
-  if (PART === 'replies') {
-  /* From nothing to the first messages: found on Google, checked, messaged */
-  await shot('empty');
-  chats['971501111112'] = [{ mine: true, text: 'Hi, spoke last week' }]; // you know Fit Lab already
-  world.notOnWhatsapp.add('971501111113');
-  await page.click('[data-act=toggle]');
-  await waitFor('the first message', async () => ((await person('971501111111')) || {}).status === 'waiting');
-  assert.match(world.searches[0], /site:instagram\.com "ladies salon" "Dubai"/);
-  assert.equal(chats['971501111111'].length, 1);
-  assert.match(chats['971501111111'][0].text, /^Hi there it's Samil from RizcoReach\s+Came across Glow Salon on Instagram/);
-  ok('one press on Start finds, writes and sends');
-  await waitFor('the other two', async () => ((await person('971501111113')) || {}).status === 'nowhatsapp');
-  assert.equal((await person('971501111112')).status, 'talked');
-  assert.equal(chats['971501111112'].length, 1);
-  assert.equal(await person('971501111114'), undefined, 'a spa is left out');
-  assert.equal(await sentToday(), 1, 'only real messages count');
-  ok('nobody you already talk to is messaged, and numbers not on WhatsApp are skipped');
+  if (PART === 'sending') {
+    /* From nothing to the messages: found on Google, checked, messaged */
+    await shot('empty');
+    chats['971501111112'] = [{ mine: true, text: 'Hi, spoke last week' }]; // you know Fit Lab already
+    world.notOnWhatsapp.add('971501111113');
+    world.greets['971501111111'] = 'Thank you for contacting Glow Salon! How can we help you?';
+    await page.click('[data-act=toggle]');
+    await waitFor('the three messages', async () => ((await person('971501111111')) || {}).status === 'done', 60000);
+    assert.match(world.searches[0], /site:instagram\.com "ladies salon" "Dubai"/);
+    const got = texts('971501111111');
+    assert.equal(got.length, 3);
+    assert.match(got[0], /^Hello, good (morning|afternoon|evening)$/);
+    assert.match(got[1], /^It's Samil from RizcoReach\s+Came across Glow Salon on Instagram[\s\S]*ready to book$/);
+    assert.match(got[2], /^Let me know if you'd like/);
+    ok('one press on Start finds a business and sends hello, the message and the question');
 
-  /* Replies */
-  chats['971501111111'].push({ mine: false, text: 'Thank you for contacting Glow Salon! How can we help you?' });
-  await waitFor('the greeting to be read', async () => (await person('971501111111')).peek);
-  await waitFor('no job', async () => !(await get('run')).job);
-  assert.equal((await person('971501111111')).status, 'waiting');
-  assert.equal(chats['971501111111'].length, 2);
-  chats['971501111111'].push({ mine: false, text: 'Yes please' });
-  await waitFor('the answer', async () => (await person('971501111111')).status === 'answered');
-  assert.match(chats['971501111111'].at(-1).text, /here's how it works[\s\S]*rizcoreach\.ae\/book/);
-  chats['971501111111'].push({ mine: false, text: 'How much is it?' });
-  await waitFor('the price', async () => (await person('971501111111')).answers.length === 2);
-  assert.match(chats['971501111111'].at(-1).text, /850 AED/);
-  chats['971501111111'].push({ mine: false, text: 'My partner Ahmed handles this' });
-  await waitFor('it to be left for you', async () => (await person('971501111111')).status === 'replied');
-  const n = chats['971501111111'].length;
-  chats['971501111111'].push({ mine: true, text: 'Great, what is his number?' }, { mine: false, text: 'yes one moment' });
-  await waitFor('it to see that you took over', async () => (await person('971501111111')).human);
-  assert.equal(chats['971501111111'].length, n + 2);
-  ok('replies are answered with the booking link, unclear ones left for you, and it goes quiet once you write');
-
-  await page.click('.people li:nth-child(1) summary');
-  await page.waitForSelector('.more .bubble.them');
-  await shot('person');
+    await waitFor('the one not on WhatsApp', async () => (await person('971501111113')).status === 'nowhatsapp');
+    assert.equal(await wa().locator('[role=dialog]').count(), 0, 'the pop up is closed');
+    assert.deepEqual([(await get('run')).on, (await get('run')).alert], [true, '']);
+    ok("a number that isn't on WhatsApp is skipped, its pop up closed, and it goes on");
+    await waitFor('the one you know', async () => (await person('971501111112')).status === 'talked');
+    assert.equal(chats['971501111112'].length, 1);
+    assert.ok(!world.typed.includes('971501111112'), 'nothing is typed, so no draft is left');
+    ok('someone you already talk to gets nothing, not even a draft');
+    const people = Object.values(await get('people')).map((p) => p.instagram).sort();
+    assert.deepEqual(people, ['fitlab.dxb', 'glow.ae', 'quiet.cafe'], 'no spa, no office number, no page with 4 posts');
+    assert.equal(await sentToday(), 1, 'a business counts once, and only when it got something');
+    ok('businesses with only an office number are never added');
+    await page.click('.people li:nth-child(1) summary');
+    await shot('person');
   }
 
-  if (PART === 'followups') {
-  /* Follow ups, on a version of WhatsApp's page with message ids */
-  world.ids = true;
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { find: false } }));
-  await start();
-  await page.click('.box summary');
-  await page.fill('[data-list]', 'Nine Cafe, 052 222 2221\nDental One, 052 222 2222\n052 222 2221\nnot a number');
-  await page.click('[data-act=add]');
-  await page.waitForFunction(() => /2 added, 1 .*here already, 1 with no usable/.test(document.querySelector('[data-added]').textContent));
-  world.greets['971522222221'] = 'Welcome to Nine Cafe';
-  await waitFor('both messages', async () => (await person('971522222221')).status === 'waiting' && (await person('971522222222')).status === 'waiting');
-  chats['971522222222'].push({ mine: false, text: 'not interested' });
-  await waitFor('the no', async () => (await person('971522222222')).status === 'no');
-  await change('971522222221', { dueAt: 1 });
-  await change('971522222222', { dueAt: 1 });
-  await waitFor('the follow up', async () => (await person('971522222221')).status === 'done');
-  assert.equal(chats['971522222221'].filter((m) => m.mine).length, 2);
-  assert.match(chats['971522222221'].filter((m) => m.mine)[1].text, /full refund/);
-  assert.equal(chats['971522222222'].filter((m) => m.mine).length, 1, 'a no is never messaged again');
-  ok('a follow up goes past an automatic greeting, and never to someone who said no');
+  if (PART === 'list') {
+    /* Your own list, the limit, Stop, and taking people off */
+    await save({ perDay: 1, find: false });
+    await page.click('.box summary');
+    await page.fill('[data-list]', 'First One, 053 333 3330\nSecond One, 053 333 3331\nOffice, 04 333 3332\nSharjah Office, 06 333 3333\nCall Centre, 800 3334\nBoth, 04 333 3335 / 053 333 3335\nFirst Again, 053 333 3330');
+    await page.click('[data-act=add]');
+    await page.waitForFunction(() => /^3 added, 1 .*here already, 2 left out \(not a UAE mobile\), 1 with no number$/.test(document.querySelector('[data-added]').textContent));
+    assert.deepEqual(Object.keys(await get('people')).sort(), ['+971533333330', '+971533333331', '+971533333335']);
+    await change('971533333335', { phone: '+97143333335' }); // however it got there
+    await start();
+    await waitFor('the limit', async () => /Today's 1 are sent/.test((await get('run')).note));
+    assert.deepEqual([texts('971533333330').length, texts('971533333331').length], [3, 0]);
+    ok('the daily limit counts businesses, and holds');
 
+    await save({ perDay: 100 });
+    await waitFor('the chat to open', async () => ((await get('run')).job || {}).phase === 'opening');
+    await page.click('[data-act=toggle]');
+    await new Promise((r) => setTimeout(r, 7000));
+    assert.equal(chats['971533333331'], undefined);
+    assert.equal((await person('971533333331')).status, 'queued');
+    ok('Stop stops a business that has had nothing yet');
+
+    await start();
+    await waitFor('the hello', async () => texts('971533333331').length === 1);
+    await page.click('[data-act=toggle]');
+    await waitFor('the rest', async () => (await person('971533333331')).status === 'done');
+    assert.equal((await get('run')).on, false);
+    ok('Stop lets a business that got the hello have the rest');
+
+    await start();
+    await waitFor('the end', async () => /Finished/.test((await get('run')).note));
+    assert.equal((await get('run')).on, false);
+    assert.ok(!world.opened.some((o) => /^971[^5]/.test(o.phone)), 'an office number is never opened');
+    ok('it switches itself off when the list is finished, and never opens an office number');
+
+    await add([{ phone: '0533333336', business: 'Changed My Mind' }, { phone: '0533333337', business: 'Me Too' }]);
+    await page.waitForSelector('text=Changed My Mind');
+    await shot('list');
+    await page.click('[aria-label="Remove Me Too"]');
+    await waitFor('one gone', async () => !(await person('971533333337')));
+    page.once('dialog', (d) => d.accept());
+    await page.click('[data-act=remove]');
+    await waitFor('all gone', async () => !Object.keys(await get('people')).length);
+    const again = await add([{ phone: '0533333330' }, { phone: '0533333336' }]);
+    assert.deepEqual([again.added, again.known], [1, 1], 'you can add back who got nothing. Who was messaged stays out');
+    ok('people come off one by one or all at once');
   }
 
-  if (PART === 'stops') {
-  /* Your limit, then Stop */
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { perDay: 1, find: false } }));
-  await add([{ phone: '0533333330', business: 'First One' }, { phone: '0533333331', business: 'Limit Test' }]);
-  await start();
-  await waitFor('the limit', async () => /Today's 1 are sent/.test((await get('run')).note));
-  assert.equal(await sentToday(), 1);
-  assert.equal(chats['971533333331'], undefined);
-  ok('the daily limit holds');
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { perDay: 50 } }));
-  await waitFor('it to open the chat', async () => ((await get('run')).job || {}).phase === 'opening');
-  await page.click('[data-act=toggle]');
-  await new Promise((r) => setTimeout(r, 7000));
-  assert.equal(chats['971533333331'], undefined);
-  assert.equal((await person('971533333331')).status, 'queued');
-  ok('Stop stops a message that is about to go');
+  if (PART === 'confirming') {
+    /* What WhatsApp shows, or doesn't, after Send */
+    await save({ find: false });
+    world.shows = 'nothing';
+    await add([{ phone: '0533333342', business: 'No Sign' }]);
+    await start();
+    await waitFor('the hello', async () => texts('971533333342').length === 1);
+    await waitFor('it to look again', async () => ((await get('run')).job || {}).doubt, 45000);
+    world.shows = '';
+    await waitFor('the rest', async () => (await person('971533333342')).status === 'done');
+    assert.equal(texts('971533333342').length, 3);
+    assert.equal(new Set(texts('971533333342')).size, 3);
+    assert.equal((await get('run')).alert, '');
+    ok('with no sign of it, the chat is opened again, the message is found there and the rest follows');
+  }
 
+  if (PART === 'covered') {
+    await save({ find: false });
+    world.shows = 'covered';
+    await add([{ phone: '0533333341', business: 'Covered' }]);
+    await start();
+    await waitFor('the covered one', async () => (await person('971533333341')).status === 'done');
+    assert.equal(texts('971533333341').length, 3);
+    ok('a message counts as sent when WhatsApp takes it, also when it is not drawn');
+  }
+
+  if (PART === 'typing') {
+    /* A page that ignores a paste, on a version with message ids */
+    await save({ find: false });
+    Object.assign(world, { ids: true, noPaste: true });
+    await add([{ phone: '0533333351', business: 'No Paste' }]);
+    await start();
+    await waitFor('the three', async () => (await person('971533333351')).status === 'done', 90000);
+    assert.equal(texts('971533333351').length, 3);
+    assert.match(texts('971533333351')[1], /No Paste/);
+    ok("when a message can't be typed in, WhatsApp's own link fills it in");
+  }
+
+  if (PART === 'yours') {
+    /* You click in the window halfway */
+    await save({ find: false });
+    await add([{ phone: '0533333352', business: 'Halfway' }]);
+    await start();
+    await waitFor('the hello', async () => texts('971533333352').length === 1);
+    await wa().mouse.click(300, 300);
+    await waitFor('it to step back', async () => (await get('run')).pauseUntil > Date.now());
+    assert.equal(texts('971533333352').length, 1);
+    await patchRun({ pauseUntil: 0 });
+    await waitFor('the rest', async () => (await person('971533333352')).status === 'done');
+    assert.equal(new Set(texts('971533333352')).size, 3);
+    assert.equal(texts('971533333352').length, 3);
+    ok('it steps back when you use the window, then sends what was left');
+
+    await wa().focus('footer [contenteditable]');
+    await wa().keyboard.type('my own words');
+    await add([{ phone: '0533333353', business: 'Wait For Me' }]);
+    await start();
+    await waitFor('it to wait', async () => /You're typing/.test((await get('run')).note));
+    assert.ok(!world.opened.some((o) => o.phone === '971533333353'));
+    ok('it waits while you are typing');
   }
 
   if (PART === 'trouble') {
-  /* Things only you can sort out */
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { find: false } }));
-  await add([{ phone: '0533333331', business: 'Limit Test' }]);
-  world.warning = "Your account is restricted right now. You can't start new chats for 24 hours";
-  await start();
-  await waitFor('the warning', async () => /restricted/.test((await get('run')).alert));
-  assert.equal((await get('run')).on, false);
-  assert.equal(chats['971533333331'], undefined);
-  await page.waitForFunction(() => /restricted/.test(document.querySelector('[data-note]').textContent));
-  await shot('warning');
-  await start();
-  await waitFor('it to stop again', async () => /restricted/.test((await get('run')).alert));
-  world.warning = '';
-  await closeIt();
-  ok('a WhatsApp warning stops everything');
+    /* Things only you can sort out */
+    await save({ find: false });
+    await add([{ phone: '0533333361', business: 'Warned' }]);
+    world.warning = "Your account is restricted right now. You can't start new chats for 24 hours";
+    await start();
+    await waitFor('the warning', async () => /restricted/.test((await get('run')).alert));
+    assert.equal((await get('run')).on, false);
+    assert.equal(chats['971533333361'], undefined);
+    await page.waitForFunction(() => /restricted/.test(document.querySelector('[data-note]').textContent));
+    await shot('warning');
+    world.warning = '';
+    await closeIt();
+    ok('a WhatsApp warning stops everything');
 
-  world.deaf = true;
-  await start();
-  await waitFor('the unconfirmed one', async () => (await person('971533333331')).status === 'check', 60000);
-  assert.equal((await get('run')).on, false);
-  world.deaf = false;
-  await start();
-  await new Promise((r) => setTimeout(r, 6000));
-  assert.equal(chats['971533333331'].length, 1);
-  ok('a message that could not be confirmed is never sent twice');
+    /* Send pressed, and the message is nowhere */
+    world.shows = 'lost';
+    await start();
+    await waitFor('the lost one', async () => (await person('971533333361')).status === 'check', 60000);
+    world.shows = '';
+    assert.equal(chats['971533333361'], undefined, 'Send was pressed once');
+    assert.equal((await get('run')).alert, '', 'one like that does not stop it');
+    ok('a message that is nowhere to be seen is left for you, never sent again');
+  }
 
-  world.loggedOut = true;
-  await add([{ phone: '0544444441', business: 'Login Test' }]);
-  await start();
-  await waitFor('the login', async () => /logged out/.test((await get('run')).alert));
-  world.loggedOut = false;
-  await closeIt();
-  ok('a logged out WhatsApp stops it and says so');
+  if (PART === 'walls') {
+    await save({ find: false });
+    world.loggedOut = true;
+    await add([{ phone: '0544444441', business: 'Login Test' }]);
+    await start();
+    await waitFor('the login', async () => /logged out/.test((await get('run')).alert));
+    world.loggedOut = false;
+    await closeIt();
+    ok('a logged out WhatsApp stops it and says so');
 
-  /* Google's wall pauses the finding, not the sending */
-  world.googleWall = true;
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { find: true } }));
-  await patchRun({ nextAt: Date.now() + 15000 }); // a wait between messages is when it searches
-  await start();
-  await waitFor('the wall', async () => /robot|captcha|traffic/.test((await get('find')).alert));
-  assert.equal((await get('run')).on, true);
-  await waitFor('sending to go on', async () => (await person('971544444441')).status === 'waiting');
-  const searches = world.searches.length;
-  await sw.evaluate(() => tick());
-  assert.equal(world.searches.length, searches);
-  world.googleWall = false;
-  ok('a Google captcha pauses finding only');
+    /* Google's wall pauses the finding, not the sending */
+    world.googleWall = true;
+    await save({ find: true });
+    await patchRun({ nextAt: Date.now() + 15000 }); // a wait between two businesses is when it searches
+    await start();
+    await waitFor('the wall', async () => /robot|captcha|traffic/.test(((await get('find')) || {}).alert));
+    assert.equal((await get('run')).on, true);
+    const searches = world.searches.length;
+    await waitFor('sending to go on', async () => (await person('971544444441')).out);
+    assert.equal(world.searches.length, searches);
+    ok('a Google captcha pauses finding only');
   }
 
   if (PART === 'setup') {
-  /* Meta's API: only active businesses, numbers from the bio */
-  let r = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'instagram:connect', token: 'bad-token' }));
-  assert.match(r.error, /Invalid OAuth/);
-  r = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'instagram:connect', token: 'good-token' }));
-  assert.equal(r.username, 'me');
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { offer: 'auto' } }));
-  await start();
-  await waitFor('the checked businesses', async () => (await person('971501111115')) && (await get('people')));
-  const got = Object.values(await get('people')).map((p) => [p.instagram, p.offer]).sort();
-  assert.deepEqual(got, [['glow.ae', 'website'], ['nonumber', 'ads']], 'the quiet one and the unknown one are left out');
-  ok("with Meta's API only active businesses go in, and those with no website get the website offer");
+    /* What version 1 left behind */
+    const old = { status: 'queued', step: 0, dueAt: 1, addedAt: 1, sent: [], answers: [], instagram: '', firstName: '', offer: 'ads', source: 'list', website: null };
+    const at = (n, patch) => ({ [`+${n}`]: { ...old, id: `+${n}`, phone: `+${n}`, business: `B${n}`, ...patch } });
+    await sw.evaluate(async (people) => {
+      await chrome.storage.local.clear();
+      await chrome.storage.local.set({ people, seen: {}, run: { on: true, sent: {} }, settings: { perDay: 20, from: '09:00', to: '18:00', followUps: 1, offer: 'auto', messages: {} } });
+    }, { ...at('971533333371'), ...at('97143333372'), ...at('971533333373', { status: 'check', sent: [{ at: 1, key: 'first', text: 'x' }] }) });
+    await sw.evaluate(() => locked(upgrade)); // what it does when the new version starts
+    const store = get;
+    const until = waitFor;
+    const say = (msg) => page.evaluate((msg) => chrome.runtime.sendMessage(msg), msg);
+    await until('the new version', async () => (await store('version')) === 2);
+    assert.deepEqual(Object.values(await store('people')).map((p) => p.status).sort(), ['done', 'landline', 'queued']);
+    assert.deepEqual([(await store('settings')).perDay, (await store('settings')).from, (await store('run')).on], [100, undefined, false]);
+    ok('your list from version 1 comes along, with the office numbers and old limits taken out');
 
-  /* A test to yourself works while it is off */
-  await page.click('[data-act=toggle]');
-  await waitFor('no job', async () => !(await get('run')).job);
-  await page.click('[data-tab=settings]');
-  await page.fill('[data-test-phone]', '055 999 9999');
-  await page.click('[data-act=test]');
-  await page.waitForFunction(() => /Sent\. Check your phone/.test(document.querySelector('[data-test]').textContent), null, { timeout: 30000 });
-  assert.equal(chats['971559999999'].length, 1);
-  await shot('settings');
-  await page.fill('[name=gapMin]', '5');
-  await page.fill('[name=gapMax]', '8');
-  await page.fill('[name=perDay]', '35');
-  await page.click('.save button');
-  await waitFor('the settings', async () => (await get('settings')).perDay === 35);
-  await page.click('[data-tab=messages]');
-  await page.fill('[data-messages] article:nth-child(1) textarea', 'Hello {nmae}');
-  await page.click('h1');
-  await page.waitForSelector('.problem:text("nmae")');
-  assert.ok(!((await get('settings')).messages.ads || {}).first);
-  await page.fill('[data-messages] article:nth-child(1) textarea', 'Hello {business}');
-  await page.click('h1');
-  await waitFor('your wording', async () => ((await get('settings')).messages.ads || {}).first === 'Hello {business}');
-  await page.click('text=Back to the original >> visible=true');
-  await waitFor('the original', async () => !((await get('settings')).messages.ads || {}).first);
-  await shot('messages');
-  ok('the test message, settings and your own wording');
+    /* A test to yourself works while it is off */
+    await page.click('[data-tab=settings]');
+    await page.fill('[data-test-phone]', '055 999 9999');
+    await page.click('[data-act=test]');
+    await page.waitForFunction(() => /Sent\. Check your phone/.test(document.querySelector('[data-test]').textContent), null, { timeout: 40000 });
+    assert.equal(texts('971559999999').length, 3);
+    await page.fill('[name=gapMin]', '5');
+    await page.fill('[name=gapMax]', '8');
+    await page.fill('[name=perDay]', '35');
+    await page.click('.save button');
+    await until('the settings', async () => (await store('settings')).perDay === 35);
+    await page.click('[data-tab=messages]');
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'messages.png'), fullPage: true });
+    const own = async () => ((await store('settings')).messages.ads || {}).main;
+    await page.fill('[data-messages] article:nth-child(2) textarea', 'Hello {nmae}');
+    await page.click('h1');
+    await page.waitForSelector('.problem:text("nmae")');
+    assert.ok(!(await own()));
+    await page.fill('[data-messages] article:nth-child(2) textarea', 'We help {business}');
+    await page.click('h1');
+    await until('your wording', async () => (await own()) === 'We help {business}');
+    await page.click('text=Back to the original >> visible=true');
+    await until('the original', async () => !(await own()));
+    ok('the test message, settings and your own wording');
+
+    /* Meta's API: only active businesses, numbers from the bio */
+    assert.match((await say({ type: 'instagram:connect', token: 'bad-token' })).error, /Invalid OAuth/);
+    await page.click('[data-tab=settings]');
+    for (const [k, v] of [['token', 'short'], ['appId', '123'], ['appSecret', 'abc']]) await page.fill(`[data-ig=${k}]`, v);
+    await page.click('[data-act=ig-connect]');
+    await page.waitForFunction(() => /Connected as @me/.test(document.querySelector('[data-ig-state]').textContent));
+    assert.ok((await store('settings')).igUntil > Date.now() + 50 * 86400000);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'settings.png'), fullPage: true });
+    await say({ type: 'people:remove', ids: Object.keys(await store('people')) });
+    await say({ type: 'settings:save', patch: { minPosts: 30, gapMin: 240, gapMax: 240, days: [0, 1, 2, 3, 4, 5, 6] } });
+    await say({ type: 'start' });
+    await until('the checked businesses', async () => ((await store('people')) || {})['+971501111115']);
+    const got = Object.values(await store('people')).map((p) => [p.instagram, p.offer]).sort();
+    assert.deepEqual(got, [['glow.ae', 'website'], ['nonumber', 'ads']], 'not the quiet one, nor the one with 12 posts');
+    ok("with Meta's API only active pages go in, with their mobile from the bio");
   }
   assert.deepEqual(errors, []);
   await done(0);

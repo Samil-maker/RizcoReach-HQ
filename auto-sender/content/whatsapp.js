@@ -1,27 +1,27 @@
-/* Auto Sender on WhatsApp Web. The worker opens a chat with the message already typed (WhatsApp's own link for that);
-   this presses Send, makes sure it went, and reads what they answered. It works only on chats the worker opened, and
-   on nothing else you do in WhatsApp. Everything that depends on how WhatsApp's page is built is in PAGE below. */
+/* Auto Sender on WhatsApp Web. The worker opens a chat; this looks at it, types each of the three messages, presses
+   Send and makes sure it went. It works only on chats the worker opened, and never looks at your other ones.
+   Everything that depends on how WhatsApp's page is built is in PAGE and SAYS below. */
 (() => {
   if (window.__autoSender) return;
   window.__autoSender = true;
 
   const PAGE = {
     list: '#pane-side',
-    rows: '#pane-side [role="row"], #pane-side [role="listitem"]',
     box: '#main footer [contenteditable="true"]',
     send: '[data-testid="compose-btn-send"], button[aria-label="Send"], [data-icon="send"], [data-icon="wds-ic-send-filled"]',
     messages: '#main [data-id^="true_"], #main [data-id^="false_"]', // true: sent by you
     messagesToo: '#main .message-out, #main .message-in', // the same, on versions without those ids
     words: '.selectable-text',
     dialog: '[role="dialog"], [data-animate-modal-popup="true"], [role="alertdialog"]',
-    ticks: '[data-icon*="check"], [data-icon*="msg-time"], [data-icon*="status-time"]',
   };
   const SAYS = {
     notOnWhatsapp: /invalid|n[o']t on whatsapp|isn.t on whatsapp|doesn.t (have|use) whatsapp|غير صالح|ليس على/i,
     limited: /restricted|temporarily|banned|not allowed to use|limit(ed)? (the|how|reached|on)|reached (your|the) limit|can.t (start|send) (new |any )?(chats?|messages?)|too many|suspicious|violat|مقيد|حظر/i,
     elsewhere: /open in another window|use here|use whatsapp in this window/i,
     login: /scan (the|this)? ?(qr|to log)|log in(to)? (with|to whatsapp)|link(ed)? (a|with) (device|phone)|steps to log in/i,
+    ok: /^(ok|okay|حسن[اً]*|موافق)$/i,
   };
+  const BETWEEN = 4000; // between two of the three messages, so they arrive in order
 
   const ask = (msg) =>
     new Promise((resolve) => {
@@ -34,17 +34,41 @@
   const sleep = (ms) => ask({ type: 'sleep', ms });
   const all = (sel, root = document) => [...root.querySelectorAll(sel)];
   const text = (el) => ((el && (el.innerText || el.textContent)) || '').trim();
-  /** The same words, whatever WhatsApp did to the spaces and *bold* marks. */
-  const plain = (t) => String(t).replace(/[*_~`]/g, '').replace(/\s+/g, ' ').trim();
   const until = async (fn, ms) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(400)) {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
       const v = fn();
       if (v) return v;
     }
     return null;
   };
 
+  /* You go first: a click or a key of yours in this window while a chat is being messaged, and it steps back, so
+     nothing can end up in a chat you just opened. Its own clicks are not "trusted" ones, so they don't count. */
+  let busy = false;
+  let yours = false;
+  let lastKey = 0;
+  for (const kind of ['pointerdown', 'keydown'])
+    addEventListener(
+      kind,
+      (e) => {
+        if (!e.isTrusted || /^(Meta|Control|Alt|Shift)$/.test(e.key || '')) return;
+        if (busy) yours = true;
+        if (kind === 'keydown') lastKey = Date.now();
+      },
+      true,
+    );
+
   const dialogs = () => all(PAGE.dialog).map(text).filter(Boolean).join(' ');
+  const notOnWhatsapp = () => SAYS.notOnWhatsapp.test(dialogs());
+  /** Closes the "isn't on WhatsApp" message, so it isn't left on your screen. */
+  async function pressOk() {
+    for (const d of all(PAGE.dialog).filter((d) => SAYS.notOnWhatsapp.test(text(d)))) {
+      const buttons = all('button, [role="button"]', d);
+      const ok = buttons.find((b) => SAYS.ok.test(text(b))) || (buttons.length === 1 && buttons[0]);
+      if (ok) ok.click();
+    }
+    await until(() => !notOnWhatsapp(), 3000);
+  }
   /** Something only you can sort out, in words, or ''. */
   function trouble() {
     const d = dialogs();
@@ -53,88 +77,113 @@
     if (!document.querySelector(PAGE.list) && !document.querySelector('#main') && SAYS.login.test(text(document.body).slice(0, 3000))) return 'WhatsApp Web is logged out. Log in with your phone in the WhatsApp window, then press Start';
     return '';
   }
+
+  /* ------------------------------------------------------ the open chat */
   const box = () => document.querySelector(PAGE.box);
-  function clearBox() {
-    const b = box();
-    if (!b || !text(b)) return;
-    b.focus();
-    document.execCommand('selectAll');
-    document.execCommand('delete');
-  }
+  const sendButton = () => {
+    const icon = document.querySelector(PAGE.send);
+    return icon && (icon.closest('button, [role="button"]') || icon);
+  };
   /** The messages on screen, oldest first. */
   const messages = () => {
     const byId = all(PAGE.messages);
     return (byId.length ? byId : all(PAGE.messagesToo)).map((el) => ({ mine: el.dataset.id ? el.dataset.id.startsWith('true_') : el.matches('.message-out'), text: text(el.querySelector(PAGE.words)) || text(el) }));
   };
+  const mine = () => messages().filter((m) => m.mine);
 
-  /** The chat's messages, once they have stopped arriving. */
+  /** The chat's messages, once they have stopped arriving. An empty chat is given longer to prove it is empty. */
   async function history() {
-    let last = -1;
-    for (let i = 0; i < 12; i++) {
-      const n = messages().length;
-      if (i >= 4 && n === last) break;
-      last = n;
+    let last = 0;
+    for (const start = Date.now(); Date.now() - start < 7000; ) {
       await sleep(500);
+      const n = messages().length;
+      if (n === last && Date.now() - start > (n ? 2000 : 4500)) break;
+      last = n;
     }
     return messages();
   }
 
+  /** WhatsApp's box notices a selection a moment later, so what comes next has to wait for it. */
+  async function selectBox() {
+    box().focus();
+    document.execCommand('selectAll');
+    await sleep(300);
+  }
+  async function clearBox() {
+    if (yours || !text(box())) return;
+    await selectBox();
+    document.execCommand('delete');
+    await sleep(300);
+  }
+  const holds = (t) => !!box() && AS.key(text(box())) === AS.key(t);
+  /** Puts a message in the box, the way a paste does, in place of whatever is there. True once it is there in full. */
+  async function type(t) {
+    const ready = () => holds(t) && !!sendButton();
+    if (ready()) return true;
+    if (!box()) return false;
+    await selectBox();
+    if (yours || !box()) return false;
+    const data = new DataTransfer();
+    data.setData('text/plain', t);
+    box().dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    return !!(await until(ready, 5000));
+  }
+
+  /** Does the job and says how it ended. `safe`: Send was not pressed for the message it was at. */
   async function work(job) {
-    const start = plain(job.text || '').slice(0, 40);
+    const { no, blocks } = job;
+    let { at } = job;
     const opened = await until(() => {
       const stop = trouble();
       if (stop) return { stop };
-      if (SAYS.notOnWhatsapp.test(dialogs())) return { none: true };
-      const b = box();
-      return b && (!start || plain(text(b)).startsWith(start)) ? { b } : null;
-    }, 120000);
-    if (!opened) return { kind: 'slow' };
-    if (opened.stop) return { kind: 'stop', stop: opened.stop };
-    if (opened.none) return { kind: 'nowhatsapp' };
+      if (notOnWhatsapp()) return { none: true };
+      return box() && (!job.link || holds(blocks[at])) ? { chat: true } : null;
+    }, 90000);
+    if (!opened) return { kind: 'slow', safe: !job.doubt };
+    if (opened.stop) return { kind: 'stop', stop: opened.stop, safe: !job.doubt };
+    if (opened.none) return await pressOk(), { kind: 'nowhatsapp', safe: true };
 
-    const before = await history();
-    const lastMine = before.map((m) => m.mine).lastIndexOf(true);
-    const replies = before.slice(lastMine + 1).map((m) => m.text || '(a picture, voice note or file)');
-    const yours = lastMine >= 0 && !!job.last && plain(before[lastMine].text).slice(0, 40) !== plain(job.last).slice(0, 40);
-    if (job.last && yours) return clearBox(), { kind: 'human' }; // the last message is one you typed
-    if (job.kind === 'read') return replies.length ? { kind: 'reply', replies } : { kind: 'nothing' };
-    if (job.kind === 'send' && job.key === 'first' && before.length) return clearBox(), { kind: 'talked' };
-    if (job.kind === 'send' && /^follow/.test(job.key)) {
-      if (lastMine < 0) return clearBox(), { kind: 'lost' };
-      if (replies.length && AS.readReply(replies) !== 'auto') return clearBox(), { kind: 'reply', replies };
+    if (job.kind === 'send') {
+      const before = await history();
+      if (yours) return { kind: 'busy', safe: !job.doubt };
+      const there = (t) => before.some((m) => m.mine && AS.sameStart(m.text, t));
+      if (!at && !job.doubt && before.length) return await clearBox(), { kind: 'talked', safe: true };
+      if (job.doubt && !there(blocks[at])) {
+        if (holds(blocks[at])) await clearBox();
+        return { kind: 'unsure' };
+      }
+      // What is in the chat already is not sent again, whatever the worker remembers.
+      for (; at < blocks.length && (at || job.doubt) && there(blocks[at]); at++) await ask({ type: 'wa:out', no, at });
     }
 
-    const stop = trouble();
-    if (stop) return { kind: 'stop', stop };
-    const icon = document.querySelector(PAGE.send);
-    const button = icon && (icon.closest('button, [role="button"]') || icon);
-    if (!button) return clearBox(), { kind: 'slow' };
-    if (!(await ask({ type: 'wa:sending', no: job.no }))) return clearBox(), { kind: 'cancelled' };
-    button.click();
+    for (; at < blocks.length; at++) {
+      const stop = trouble();
+      if (stop) return { kind: 'stop', stop, safe: true };
+      const typed = !yours && (await type(blocks[at]));
+      if (yours) return { kind: 'busy', safe: true };
+      if (!typed) return await clearBox(), { kind: 'part', safe: true };
+      if (!(await ask({ type: 'wa:sending', no, at }))) return await clearBox(), { kind: 'cancelled', safe: true };
+      const button = sendButton();
+      if (yours) return { kind: 'busy', safe: true };
+      if (!button || !holds(blocks[at])) return { kind: 'part', safe: true };
+      const count = mine().length;
+      button.click();
 
-    const mine = before.filter((m) => m.mine).length;
-    const went = await until(() => {
-      const ours = messages().filter((m) => m.mine);
-      return ours.length > mine && plain(ours.at(-1).text).startsWith(start) && !plain(text(box())).startsWith(start);
-    }, 25000);
-    await sleep(3000);
-    const warning = trouble();
-    return went ? { kind: 'sent', warning } : warning ? { kind: 'stop', stop: warning } : { kind: 'unsure' };
+      // WhatsApp empties the box when it takes a message. The message in the chat can come later, or not be drawn at
+      // all while the window is covered, so either one is proof.
+      const went = await until(() => (box() && !AS.key(text(box()))) || (mine().length > count && AS.sameStart(mine().at(-1).text, blocks[at])), 30000);
+      if (!went) return trouble() ? { kind: 'stop', stop: trouble() } : { kind: 'unsure' };
+      await ask({ type: 'wa:out', no, at });
+      await sleep(BETWEEN);
+      const warning = trouble();
+      if (warning) return at === blocks.length - 1 ? { kind: 'sent', warning } : { kind: 'stop', stop: warning, safe: true };
+    }
+    return { kind: 'sent' };
   }
 
-  /** The chat list as it is on screen: who wrote last, and what. Opens nothing. */
-  const chats = () =>
-    all(PAGE.rows).flatMap((row) => {
-      const titles = all('span[title]', row).map((el) => el.getAttribute('title'));
-      if (!titles[0]) return [];
-      return [{ title: titles[0], preview: (titles[1] || text(row).split('\n').slice(2).join(' ')).slice(0, 120), theirs: !row.querySelector(PAGE.ticks) }];
-    });
-
-  let busy = false;
   chrome.runtime.onMessage.addListener((msg, _, reply) => {
     if (!msg || msg.type !== 'look') return;
-    const a = document.activeElement;
-    reply({ stop: trouble(), typing: !busy && document.hasFocus() && !!a && a.isContentEditable && !!text(a), chats: chats() });
+    reply({ stop: trouble(), typing: !busy && !!text(box()) && Date.now() - lastKey < 3 * 60000 }); // something you typed, not a message of ours that got stuck
   });
 
   (async () => {
