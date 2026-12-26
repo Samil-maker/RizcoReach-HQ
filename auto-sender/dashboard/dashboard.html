@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Auto Sender</title>
+    <link rel="icon" href="../icons/icon-32.png" />
+    <link rel="stylesheet" href="dashboard.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1><img src="../icons/icon-48.png" alt="" width="28" height="28" />Auto Sender</h1>
+      <nav role="tablist" aria-label="Sections">
+        <button role="tab" id="t-people" aria-controls="v-people" aria-selected="true" data-tab="people">People</button>
+        <button role="tab" id="t-messages" aria-controls="v-messages" aria-selected="false" data-tab="messages">Messages</button>
+        <button role="tab" id="t-settings" aria-controls="v-settings" aria-selected="false" data-tab="settings">Settings</button>
+      </nav>
+    </header>
+
+    <section class="run" aria-live="polite">
+      <div class="state"><i data-dot></i><div><strong data-state></strong><span data-note></span></div></div>
+      <button class="btn main" data-act="toggle"></button>
+    </section>
+    <div class="alert" data-find-alert hidden role="alert"><span></span><button class="btn" data-act="find-resume">Search again</button></div>
+
+    <main>
+      <section id="v-people" role="tabpanel" aria-labelledby="t-people">
+        <dl class="counts" data-counts></dl>
+        <div class="bar">
+          <div class="chips" role="group" aria-label="Show" data-filters></div>
+          <input type="search" placeholder="Search a name or number" aria-label="Search people" data-search />
+          <button class="btn" data-act="export">Download list</button>
+        </div>
+        <ul class="people" data-people></ul>
+        <p class="empty" data-empty hidden></p>
+        <details class="box">
+          <summary>Add your own list</summary>
+          <p>Paste one business a line, like <b>Glow Salon, 050 123 4567</b>, or choose a CSV file. Anyone messaged before is left out.</p>
+          <textarea rows="4" data-list aria-label="Businesses to add"></textarea>
+          <div class="row">
+            <button class="btn" data-act="add">Add them</button>
+            <label class="btn">Choose a CSV<input type="file" accept=".csv,text/csv,text/plain" data-file hidden /></label>
+            <span data-added role="status"></span>
+          </div>
+        </details>
+      </section>
+
+      <section id="v-messages" role="tabpanel" aria-labelledby="t-messages" hidden>
+        <div class="bar"><div class="chips" role="group" aria-label="Offer" data-offers></div></div>
+        <p class="hint">Filled in for each business: <code>{greeting}</code> <code>{business}</code> <code>{opener}</code> (a true first line about them) <code>{me}</code> <code>{booking_link}</code> <code>{examples_link}</code></p>
+        <div class="messages" data-messages></div>
+      </section>
+
+      <form id="v-settings" role="tabpanel" aria-labelledby="t-settings" hidden data-settings>
+        <fieldset>
+          <legend>Try it on yourself first</legend>
+          <p>Sends the first message to your own number, so you see exactly what a business gets.</p>
+          <div class="row"><input data-test-phone placeholder="050 123 4567" aria-label="Your WhatsApp number" inputmode="tel" /><button type="button" class="btn" data-act="test">Send me a test</button><span data-test role="status"></span></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Sending</legend>
+          <div class="grid">
+            <label>Messages a day <small>50 at most</small><input name="perDay" type="number" min="1" max="50" /></label>
+            <label>From<input name="from" type="time" /></label>
+            <label>To<input name="to" type="time" /></label>
+            <label>Shortest wait between two <small>minutes</small><input name="gapMin" type="number" min="1" max="240" /></label>
+            <label>Longest wait <small>minutes</small><input name="gapMax" type="number" min="1" max="240" /></label>
+            <label>What to offer<select name="offer"><option value="ads">Meta ads</option><option value="website">Website</option><option value="auto">Website if they have none, else Meta ads</option></select></label>
+          </div>
+          <div class="days" role="group" aria-label="Days to send" data-days></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Follow ups and replies</legend>
+          <div class="grid">
+            <label>Follow ups with no reply<select name="followUps"><option value="0">None</option><option value="1">One</option><option value="2">Two</option></select></label>
+            <label>First one after <small>days</small><input name="followDay0" type="number" min="1" max="60" /></label>
+            <label>Second one after <small>days</small><input name="followDay1" type="number" min="1" max="60" /></label>
+          </div>
+          <label class="check"><input type="checkbox" name="autoReply" /> Answer replies by itself <small>yes, a price, who you are, or a question gets your answer and booking link. A no stops everything. Anything unclear is left for you.</small></label>
+          <div class="grid">
+            <label>Who the messages are from<input name="me" /></label>
+            <label>Booking link<input name="bookingLink" type="url" /></label>
+            <label>Your work <small>for the website offer</small><input name="examplesLink" type="url" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Finding businesses</legend>
+          <label class="check"><input type="checkbox" name="find" /> Find businesses by itself <small>public Instagram business pages on Google that show a WhatsApp number. Instagram itself is never opened.</small></label>
+          <div class="grid lists">
+            <label>Kinds of business <small>one a line</small><textarea name="kinds" rows="9"></textarea></label>
+            <label>Areas <small>one a line</small><textarea name="areas" rows="9"></textarea></label>
+            <label>Leave out names with <small>one a line</small><textarea name="exclude" rows="9"></textarea></label>
+          </div>
+          <div class="grid"><label>Google searches a day<input name="searchesPerDay" type="number" min="1" max="100" /></label></div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Only active Instagram pages (optional)</legend>
+          <p>With Meta's official API, only businesses that posted lately are messaged, and more numbers are found in their bios. Make a token in the <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Graph API Explorer</a> with instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement and business_management. With your app id and secret it lasts about 60 days. The token stays in this browser.</p>
+          <div class="grid">
+            <label>Access token<input data-ig="token" type="password" autocomplete="off" /></label>
+            <label>App id<input data-ig="appId" autocomplete="off" /></label>
+            <label>App secret <small>used once, not kept</small><input data-ig="appSecret" type="password" autocomplete="off" /></label>
+            <label>Posted in the last <small>days</small><input name="activeDays" type="number" min="1" max="365" /></label>
+          </div>
+          <div class="row"><button type="button" class="btn" data-act="ig-connect">Connect</button><span data-ig-state role="status"></span></div>
+        </fieldset>
+        <div class="save"><button class="btn main" type="submit">Save settings</button><span data-saved role="status"></span></div>
+      </form>
+    </main>
+    <script src="../lib/core.js"></script>
+    <script src="dashboard.js"></script>
+  </body>
+</html>

@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "node --test lead-hunter/test/*.test.mjs tests/*.test.mjs"
+    "test": "node --test lead-hunter/test/*.test.mjs auto-sender/test/*.test.mjs tests/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",
