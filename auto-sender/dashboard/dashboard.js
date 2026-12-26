@@ -1,0 +1,255 @@
+/* Auto Sender's dashboard: shows what is saved, and asks the worker (background.js) for every change. */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const send = (msg) => chrome.runtime.sendMessage(msg);
+/** An element from its properties and children. Text goes in as text, so nothing found online can run here. */
+const el = (tag, props = {}, ...children) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...children.filter((c) => c !== null && c !== undefined && c !== ''));
+  return n;
+};
+
+const S = { settings: AS.settings({}), people: {}, run: {}, find: {}, filter: 'all', offer: 'ads', open: new Set() };
+const FILTERS = {
+  all: ['Everyone', () => true],
+  queue: ['Waiting', (p) => p.status === 'queued'],
+  sent: ['Sent', (p) => p.status === 'done'],
+  look: ['To look at', (p) => p.status === 'check'],
+  skipped: ['Skipped', (p) => ['talked', 'nowhatsapp', 'landline', 'stopped'].includes(p.status)],
+};
+const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/* ------------------------------------------------------------ the run */
+function renderRun() {
+  const { run, find, settings } = S;
+  const finishing = !run.on && run.job && run.job.kind === 'send';
+  $('[data-dot]').className = run.on || finishing ? 'on' : run.alert ? 'bad' : '';
+  $('[data-state]').textContent = run.on ? 'Running' : finishing ? 'Stopping' : run.alert ? 'Stopped' : 'Off';
+  const next = run.on && run.nextAt > Date.now() && run.note === 'Waiting before the next one' ? `Next one around ${new Date(run.nextAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : run.note;
+  $('[data-note]').textContent = run.on ? [next, settings.find && find.note].filter(Boolean).join('. ') : finishing ? 'Finishing the one it started' : run.alert || run.note || 'Press Start once. It finds businesses and messages them by itself while Chrome is open.';
+  const b = $('[data-act=toggle]');
+  b.textContent = run.on ? 'Stop' : 'Start';
+  b.classList.toggle('stop', !!run.on);
+  $('[data-find-alert] span').textContent = find.alert || '';
+  $('[data-find-alert]').hidden = !find.alert;
+  $('[data-test]').textContent = run.test || '';
+  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ''}` : 'Not connected');
+}
+
+/* ------------------------------------------------------------- people */
+/** The people the filter and the search leave. */
+function shown() {
+  const q = $('[data-search]').value.trim().toLowerCase();
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  return Object.values(S.people)
+    .filter(FILTERS[S.filter][1])
+    .filter((p) => !q || `${p.business} ${p.instagram}`.toLowerCase().includes(q) || (digits.length > 2 && p.phone.includes(digits)))
+    .sort((a, b) => last(b) - last(a));
+}
+function renderPeople() {
+  const people = Object.values(S.people);
+  const count = (k) => people.filter(FILTERS[k][1]).length;
+  const today = (S.run.sent || {})[AS.dayKey(Date.now())] || 0;
+  $('[data-counts]').replaceChildren(
+    ...[
+      ['Sent today', today, ` of ${S.settings.perDay}`],
+      ['Waiting', count('queue')],
+      ['Sent in total', people.filter((p) => p.out || p.sent.length).length],
+      ['Skipped', count('skipped')],
+    ].map(([label, n, of]) => el('div', {}, el('dt', { textContent: label }), el('dd', {}, String(n), of ? el('small', { textContent: of }) : ''))),
+  );
+  $('[data-filters]').replaceChildren(
+    ...Object.entries(FILTERS).map(([k, [label]]) => {
+      const b = el('button', { type: 'button', textContent: k === 'all' ? label : `${label} ${count(k)}` });
+      b.setAttribute('aria-pressed', S.filter === k);
+      b.onclick = () => ((S.filter = k), renderPeople());
+      return b;
+    }),
+  );
+  const list = shown();
+  const rest = $('[data-act=remove]');
+  rest.hidden = !list.length;
+  rest.textContent = `Remove ${list.length === people.length ? 'all' : 'these'} ${list.length}`;
+  $('[data-people]').replaceChildren(...list.slice(0, 300).map(row));
+  const empty = $('[data-empty]');
+  empty.hidden = list.length > 0;
+  empty.textContent = people.length ? 'Nobody here.' : S.settings.find ? 'Nobody yet. Press Start and the first businesses show up here in a minute or two.' : 'Nobody yet. Add your own list below, or turn on finding in Settings.';
+}
+const last = (p) => (p.sent.length ? p.sent[p.sent.length - 1].at : p.addedAt);
+
+function row(p) {
+  const status = p.status === 'queued' && p.out ? `${p.out} of ${AS.PARTS.length} sent` : AS.STATUS[p.status];
+  const tone = p.status === 'check' ? ' you' : p.status === 'done' ? ' good' : '';
+  const d = el(
+    'details',
+    { open: S.open.has(p.id) },
+    el('summary', {}, el('b', { textContent: p.business || p.instagram || 'No name' }), el('span', { textContent: AS.showPhone(p.phone) }), el('span', { textContent: AS.OFFERS[p.offer].label }), el('span', { className: `st${tone}`, textContent: status })),
+  );
+  if (d.open) d.append(more(p));
+  d.firstChild.onclick = (e) => {
+    e.preventDefault(); // the list is redrawn often: what is open is kept in S, not in the page
+    if (!S.open.delete(p.id)) S.open.add(p.id);
+    renderPeople();
+  };
+  const x = el('button', { type: 'button', className: 'x', textContent: '×', title: 'Remove', onclick: () => remove([p.id]) });
+  x.setAttribute('aria-label', `Remove ${p.business || AS.showPhone(p.phone)}`);
+  return el('li', {}, d, x);
+}
+function more(p) {
+  const act = (label, msg) => el('button', { type: 'button', className: 'btn quiet', textContent: label, onclick: () => send(msg) });
+  const link = (label, href) => el('a', { className: 'btn quiet', textContent: label, href, target: '_blank', rel: 'noopener' });
+  return el(
+    'div',
+    { className: 'more' },
+    p.error ? el('p', { textContent: p.error }) : '',
+    ...p.sent.map((m) => el('div', { className: 'bubble' }, m.text, el('small', { textContent: when(m.at) }))),
+    ...(p.status === 'queued' ? (p.blocks || AS.messagesFor(p, S.settings)).slice(p.out).map((t) => el('div', { className: 'bubble next' }, t)) : []),
+    el(
+      'div',
+      { className: 'row' },
+      link('Open chat', `https://wa.me/${p.phone.slice(1)}`),
+      p.instagram ? link('Instagram', `https://www.instagram.com/${encodeURIComponent(p.instagram)}/`) : '',
+      p.status === 'check' ? act('It was sent', { type: 'person:set', id: p.id, status: 'done' }) : '',
+      p.status === 'stopped' ? '' : act('Never message', { type: 'person:set', id: p.id, status: 'stopped' }),
+    ),
+  );
+}
+
+/* ----------------------------------------------------------- messages */
+function renderMessages() {
+  $('[data-offers]').replaceChildren(
+    ...Object.entries(AS.OFFERS).map(([k, o]) => {
+      const b = el('button', { type: 'button', textContent: o.label });
+      b.setAttribute('aria-pressed', S.offer === k);
+      b.onclick = () => ((S.offer = k), renderMessages());
+      return b;
+    }),
+  );
+  const offer = S.offer;
+  $('[data-messages]').replaceChildren(
+    ...Object.entries(AS.PART_LABELS).map(([key, label]) => {
+      const box = el('textarea', { value: AS.template(S.settings, offer, key) });
+      box.setAttribute('aria-label', label);
+      const problem = el('span', { className: 'problem' });
+      const reset = el('button', { type: 'button', className: 'btn quiet', textContent: 'Back to the original' });
+      const write = (text) => {
+        const messages = structuredClone(S.settings.messages);
+        messages[offer] = { ...messages[offer], [key]: text === AS.OFFERS[offer].messages[key] ? '' : text };
+        S.settings.messages = messages;
+        reset.hidden = !messages[offer][key];
+        return send({ type: 'settings:save', patch: { messages } });
+      };
+      reset.hidden = !((S.settings.messages[offer] || {})[key] || '');
+      reset.onclick = () => ((box.value = AS.OFFERS[offer].messages[key]), (problem.textContent = ''), write(box.value));
+      box.onchange = async () => {
+        problem.textContent = AS.messageProblem(box.value);
+        if (problem.textContent) return (problem.textContent += '. Not saved');
+        await write(box.value);
+        problem.replaceChildren(el('small', { textContent: 'Saved' }));
+      };
+      return el('article', {}, el('h2', {}, label, reset), box, problem);
+    }),
+  );
+}
+
+/* ----------------------------------------------------------- settings */
+const form = $('[data-settings]');
+const LISTS = ['kinds', 'areas', 'exclude'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+$('[data-days]').append(...[1, 2, 3, 4, 5, 6, 0].map((d) => el('label', {}, el('input', { type: 'checkbox', name: 'days', value: d }), DAYS[d])));
+
+function renderSettings() {
+  const s = S.settings;
+  for (const f of form.elements) {
+    if (!f.name) continue;
+    if (f.name === 'days') f.checked = s.days.includes(Number(f.value));
+    else if (f.type === 'checkbox') f.checked = !!s[f.name];
+    else if (LISTS.includes(f.name)) f.value = s[f.name].join('\n');
+    else f.value = s[f.name];
+  }
+}
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const patch = { days: $$('[name=days]:checked', form).map((f) => Number(f.value)) };
+  for (const f of form.elements) {
+    if (!f.name || f.name === 'days') continue;
+    patch[f.name] = f.type === 'checkbox' ? f.checked : LISTS.includes(f.name) ? f.value.split('\n') : f.value.trim();
+  }
+  await send({ type: 'settings:save', patch });
+  $('[data-saved]').textContent = 'Saved';
+  setTimeout(() => ($('[data-saved]').textContent = ''), 2500);
+};
+
+/* ------------------------------------------------------------ actions */
+async function addList(text) {
+  const out = $('[data-added]');
+  const r = await send({ type: 'people:add', list: AS.parseList(text) });
+  out.textContent = r.error || [`${r.added} added`, r.known && `${r.known} messaged or here already`, r.office && `${r.office} left out (not a UAE mobile)`, r.bad && `${r.bad} with no number`].filter(Boolean).join(', ');
+  if (r.added) $('[data-list]').value = '';
+}
+const remove = (ids) => send({ type: 'people:remove', ids });
+const ACTIONS = {
+  toggle: () => send({ type: S.run.on ? 'stop' : 'start' }),
+  'find-resume': () => send({ type: 'find:resume' }),
+  add: () => addList($('[data-list]').value),
+  test: async () => {
+    const r = await send({ type: 'test', phone: $('[data-test-phone]').value, offer: form.offer.value });
+    if (r.error) $('[data-test]').textContent = r.error;
+  },
+  'ig-connect': async () => {
+    const out = $('[data-ig-state]');
+    out.textContent = 'Connecting';
+    const v = Object.fromEntries($$('[data-ig]').map((i) => [i.dataset.ig, i.value.trim()]));
+    const r = await send({ type: 'instagram:connect', ...v });
+    out.textContent = r.error || `Connected as @${r.username}`;
+    if (!r.error) $$('[data-ig]').forEach((i) => (i.value = ''));
+  },
+  remove: () => {
+    const ids = shown().map((p) => p.id);
+    const waiting = shown().filter(FILTERS.queue[1]).length;
+    if (confirm(`Remove ${ids.length} from the list?${waiting ? ` ${waiting} of them won't be messaged.` : ''}`)) remove(ids);
+  },
+  export: () => {
+    const cell = (v) => `"${String(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`;
+    const rows = Object.values(S.people).map((p) => [p.business, p.phone.slice(1), p.instagram, AS.OFFERS[p.offer].label, AS.STATUS[p.status], p.sent.length ? new Date(p.sent[0].at).toISOString().slice(0, 10) : '']);
+    const csv = [['business', 'phone', 'instagram', 'offer', 'status', 'sent'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+    const a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })), download: `rizcoreach-auto-sender-${AS.dayKey(Date.now())}.csv` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  },
+};
+document.addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]');
+  if (act) ACTIONS[act.dataset.act]();
+  const tab = e.target.closest('[data-tab]');
+  if (tab) location.hash = tab.dataset.tab;
+});
+$('[data-search]').oninput = renderPeople;
+$('[data-file]').onchange = async (e) => {
+  const [f] = e.target.files;
+  if (f) await addList(await f.text());
+  e.target.value = '';
+};
+function showTab() {
+  const tab = ['messages', 'settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'people';
+  for (const b of $$('[data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === tab);
+  for (const v of $$('[role=tabpanel]')) v.hidden = v.id !== `v-${tab}`;
+}
+addEventListener('hashchange', showTab);
+
+/* -------------------------------------------------------------- start */
+const read = (s) => Object.assign(S, { settings: 'settings' in s ? AS.settings(s.settings) : S.settings, people: s.people || S.people, run: s.run || S.run, find: s.find || S.find });
+chrome.storage.onChanged.addListener((changes) => {
+  read(Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, c.newValue])));
+  renderRun();
+  if (changes.people || changes.run || changes.settings) renderPeople();
+  if (changes.settings && !form.contains(document.activeElement)) renderSettings();
+});
+chrome.storage.local.get(['settings', 'people', 'run', 'find']).then((s) => {
+  read(s);
+  renderRun();
+  renderPeople();
+  renderMessages();
+  renderSettings();
+  showTab();
+});
