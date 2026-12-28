@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import '../lib/lists.js';
 import '../lib/core.js';
 const AS = globalThis.AS;
 const S = (patch) => AS.settings(patch);
@@ -100,33 +101,78 @@ test('adding people: nobody twice, by number or Instagram', () => {
   assert.deepEqual([person({ website: false }, auto).offer, person({ website: true }, auto).offer, person({}, auto).offer], ['website', 'ads', 'ads']);
 });
 
-test('searching Google and reading its results', () => {
-  const s = S({ kinds: ['ladies salon', 'gym'], areas: ['Dubai', 'JLT'] });
-  const all = AS.searches(s);
-  assert.equal(all.length, 12);
-  assert.equal(new Set(all.map((x) => x.key)).size, 12);
-  const first = AS.nextSearch(s, {}, noon());
-  assert.match(decodeURIComponent(AS.searchUrl(first)), /site:instagram\.com "ladies salon" "Dubai".*tbs=qdr:m/);
-  const memory = Object.fromEntries(all.map((x) => [x.key, { at: noon(), added: 0 }]));
-  assert.equal(AS.nextSearch(s, memory, noon() + 20 * DAY), null);
-  memory[all[3].key].added = 2;
-  assert.equal(AS.nextSearch(s, memory, noon() + 20 * DAY).key, all[3].key);
+test('what it searches for out of the box', () => {
+  const { kinds, areas, exclude, searchesPerDay } = S();
+  assert.ok(kinds.length >= 500 && kinds.length <= 1000, String(kinds.length));
+  assert.ok(areas.length > 100 && exclude.length > 50);
+  assert.equal(searchesPerDay, 500);
+  assert.equal(S({ searchesPerDay: 900 }).searchesPerDay, 900);
+  assert.deepEqual(S({ kinds: [''], exclude: [] }).kinds, kinds, 'emptied: the built-in list again');
+  assert.deepEqual(S({ exclude: [''] }).exclude, []);
+  for (const x of ['interior design company', 'villa renovation', 'fit out company', 'swimming pool contractor', 'landscaping company', 'garden design', 'pergola', 'joinery']) assert.ok(kinds.includes(x), x);
+});
 
-  const r = (url, title, text = '') => ({ url, title, text });
+test('which search comes next', () => {
+  const s = S({ kinds: ['pool builder', 'pergola'], areas: ['Dubai', 'JLT'] });
+  const memory = {};
+  const order = [];
+  for (let x; (x = AS.nextSearch(s, memory, noon())); memory[x.key] = { at: noon() + order.length, added: 1 }) order.push(x.key);
+  assert.deepEqual(order.slice(0, 5), ['pool builder|dubai|0', 'pergola|dubai|0', 'pool builder|jlt|0', 'pergola|jlt|0', 'pool builder|dubai|1']);
+  assert.equal(new Set(order).size, 12);
+  assert.equal(AS.nextSearch(s, memory, noon() + 13 * DAY), null);
+  assert.equal(AS.nextSearch(s, memory, noon() + 15 * DAY).key, order[0], 'longest ago first');
+  const first = { kind: 'pool builder', area: 'Dubai', page: 0, prefix: '050' };
+  assert.match(decodeURIComponent(AS.searchUrl(first)), /google\.com\/search\?q=site:instagram\.com pool builder Dubai whatsapp 050&hl=en&gl=ae$/, 'no month, no quotes: those hid nearly everyone');
+  assert.match(AS.searchUrl({ ...first, page: 2 }), /&start=20$/);
+  assert.match(AS.searchUrl({ ...first, page: 1 }, 'bing'), /bing\.com.*&first=11$/);
+  // A kind that brings nobody lets the others go first, and still gets its turn.
+  const dry = Object.fromEntries(['dubai|0', 'jlt|0', 'dubai|1'].map((k) => [`pool builder|${k}`, { at: noon(), added: 0 }]));
+  const rest = [];
+  for (let x; (x = AS.nextSearch(s, { ...dry }, noon())) && rest.length < 9; dry[x.key] = { at: noon(), added: 1 }) rest.push(x.kind);
+  assert.deepEqual(rest.slice(0, 6), Array(6).fill('pergola'));
+  assert.deepEqual(rest.slice(6), Array(3).fill('pool builder'));
+});
+
+test("reading a results page", () => {
+  const s = S();
+  const r = (url, title, text = '') => ({ url: `https://www.instagram.com/${url}`, title, text });
   const got = AS.readResults(
     [
-      r('https://www.instagram.com/glow.ae/', '✨ GLOW Salon | Best in Dubai (@glow.ae) • Instagram photos and videos', '1,234 followers · Book on WhatsApp +971 50 123 4567'),
-      r('https://www.instagram.com/glow.ae/?hl=en', 'GLOW Salon (@glow.ae)', '050 999 9999'),
-      r('https://www.instagram.com/p/XYZ/', 'Someone on Instagram: "salon"', '0501112222'),
-      r('https://www.instagram.com/fitgym/reel/abc/', '𝗙𝗶𝘁 𝗚𝘆𝗺 on Instagram: "Join us"', 'no number here'),
-      r('https://www.instagram.com/lotus.spa/', 'Lotus Spa (@lotus.spa)', '0503334444'),
-      r('https://www.facebook.com/x', 'X', '0503334445'),
-      r('https://www.instagram.com/tiny/', 'Tiny (@tiny)', '80 Followers, 10 Following, 6 Posts 0503334446'),
-      r('https://www.instagram.com/big/', 'Big (@big)', '12K Followers, 10 Following, 1,204 Posts. 04 333 4447'),
+      r('glow.ae/', '✨ GLOW Interiors | Best in Dubai (@glow.ae) • Instagram photos and videos', '1,234 followers · Book on WhatsApp +971 50 123 4567'),
+      r('glow.ae/?hl=en', 'GLOW Interiors (@glow.ae)', '050 999 9999'),
+      r('p/XYZ/', 'Before and after of a villa', 'Instagram · opal_landscaping\n120+ likes · 3 weeks ago\nCall 𝟎𝟓𝟓𝟓𝟔𝟎𝟑𝟗𝟑𝟕'),
+      r('p/QRS/', 'Pool in Mirdif', '0501112222 nobody says whose post this is'),
+      r('fixwell/reel/abc/', '𝗙𝗶𝘅 𝗪𝗲𝗹𝗹 on Instagram: "Villa renovation"', 'no number here'),
+      r('fixwell/', 'Fix Well (@fixwell)', 'Renovation. 0\ufe0f\u20e35\ufe0f\u20e35\ufe0f\u20e3 111 2223'),
+      r('dxb.jobs/', 'Interior Design Jobs (@dxb.jobs)', '0503334444'),
+      r('ranches/', 'Ranches Homes (@ranches)', 'Villa with pool for sale 0503334443'),
+      r('sara/', 'Sara (@sara)', 'Mum in Dubai 0503334442'),
+      { url: 'https://www.facebook.com/x', title: 'Pools', text: '0503334445' },
+      r('tiny/', 'Tiny Pools (@tiny)', '80 Followers, 10 Following, 6 Posts 0503334446'),
+      r('big/', 'Big Pools (@big)', '12K Followers, 10 Following, 1,204 Posts. 04 333 4447'),
+      r('ceil/', 'contact :- 7999309033 (@ceil)', 'False ceiling 0503334448'),
     ],
     s,
   );
-  assert.deepEqual(got.map((g) => [g.business, g.instagram, g.phone]), [['GLOW Salon', 'glow.ae', '+971501234567'], ['Fit Gym', 'fitgym', ''], ['Big', 'big', '']]);
+  assert.deepEqual(got.map((g) => [g.business, g.instagram, g.phone]), [
+    ['GLOW Interiors', 'glow.ae', '+971501234567'],
+    ['', 'opal_landscaping', '+971555603937'],
+    ['Fix Well', 'fixwell', '+971551112223'],
+    ['Big Pools', 'big', ''],
+    ['', 'ceil', '+971503334448'],
+  ]);
+  assert.match(AS.messagesFor(person({ business: '', instagram: 'ceil' }), s)[1], /Came across your business on Instagram/);
+  assert.equal(AS.fits(S({ kinds: ['ladies salon'] }), 'x', 'Best salon in town'), true, 'a kind you added yourself');
+});
+
+test('from 2.0 to 2.1', () => {
+  const before = { me: 'Sam from RizcoReach', perDay: 60, searchesPerDay: 40, kinds: ['yacht refit', 'ladies salon', 'gym', 'interior design'], areas: ['Dubai', 'Liwa'], exclude: ['spa', 'rival co'], messages: { ads: { main: "It's {me}\n\nHi", hello: '' } }, igToken: 't' };
+  const s = AS.upgradeSearch(before);
+  assert.deepEqual([s.kinds[0], s.areas[0], s.searchesPerDay, s.perDay, s.igToken, s.me], ['yacht refit', 'Liwa', 500, 60, 't', undefined]);
+  assert.ok(!s.kinds.includes('ladies salon') && !s.kinds.includes('gym') && s.kinds.includes('villa renovation'));
+  assert.ok(s.exclude.includes('rival co') && s.exclude.includes('jobs'));
+  assert.equal(s.messages.ads.main, "It's Sam from RizcoReach\n\nHi");
+  assert.deepEqual(AS.upgradeSearch(s).areas.slice(0, 3), ['Liwa', 'Dubai', 'Abu Dhabi'], 'yours, then the built-in order');
 });
 
 test("what Meta's API says decides who is active and has a website", () => {

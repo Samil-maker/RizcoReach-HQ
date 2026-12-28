@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { chats, world, handler } from './world.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-const PARTS = ['sending', 'list', 'confirming', 'covered', 'typing', 'yours', 'trouble', 'walls', 'setup'];
+const PARTS = ['sending', 'list', 'confirming', 'covered', 'typing', 'yours', 'trouble', 'finding', 'walls', 'setup'];
 const PART = arg('--part');
 if (!PART) {
   const codes = await Promise.all(PARTS.map((p) => new Promise((r) => spawn(process.execPath, [...process.argv.slice(1), '--part', p], { stdio: 'inherit' }).on('close', r))));
@@ -75,7 +75,7 @@ try {
     await wa().goto('https://web.whatsapp.com/');
   };
   const sentToday = async () => ((await get('run')).sent || {})[await sw.evaluate(() => today())] || 0;
-  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { days: [0, 1, 2, 3, 4, 5, 6], gapMin: 0, gapMax: 0, minPosts: 5 } }));
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'settings:save', patch: { days: [0, 1, 2, 3, 4, 5, 6], gapMin: 0, gapMax: 0, minPosts: 5, exclude: ['spa'], kinds: ['ladies salon', 'gym', 'cafe', 'interior design', 'flowers'] } }));
   const save = (patch) => page.evaluate((patch) => chrome.runtime.sendMessage({ type: 'settings:save', patch }), patch);
   const wa = () => ctx.pages().find((p) => p.url().startsWith('https://web.whatsapp.com'));
   const texts = (n) => (chats[n] || []).filter((m) => m.mine).map((m) => m.text);
@@ -88,7 +88,7 @@ try {
     world.greets['971501111111'] = 'Thank you for contacting Glow Salon! How can we help you?';
     await page.click('[data-act=toggle]');
     await waitFor('the three messages', async () => ((await person('971501111111')) || {}).status === 'done', 60000);
-    assert.match(world.searches[0], /site:instagram\.com "ladies salon" "Dubai"/);
+    assert.match(world.searches[0], /^site:instagram\.com ladies salon Dubai whatsapp 05\d$/);
     const got = texts('971501111111');
     assert.equal(got.length, 3);
     assert.match(got[0], /^Hello, good (morning|afternoon|evening)$/);
@@ -257,17 +257,55 @@ try {
     await closeIt();
     ok('a logged out WhatsApp stops it and says so');
 
-    /* Google's wall pauses the finding, not the sending */
+    /* A robot check: that engine is left alone, the other one goes on, and so does the sending */
     world.googleWall = true;
-    await save({ find: true });
-    await patchRun({ nextAt: Date.now() + 15000 }); // a wait between two businesses is when it searches
+    await save({ find: true, kinds: [], areas: [], exclude: [] });
+    await patchRun({ nextAt: Date.now() + 25000 }); // a wait between two businesses is when it searches
     await start();
-    await waitFor('the wall', async () => /robot|captcha|traffic/.test(((await get('find')) || {}).alert));
+    await waitFor('Bing to take over', async () => (await person('971502220001')));
+    let find = await get('find');
+    assert.match(find.alert, /^Google asked if you're a robot\. It searches with Bing meanwhile/);
+    assert.deepEqual(world.searches.map((q) => q.startsWith('bing ')), [false, true]);
+    assert.equal(world.searches[1], 'bing ' + world.searches[0], 'the same search, not lost');
     assert.equal((await get('run')).on, true);
+    ok('when Google asks for a captcha, Bing takes over');
+    world.bingWall = true;
+    await sw.evaluate(() => locked(async () => { const s = await load(); s.find.nextAt = 0; await save(s, 'find'); }));
+    await waitFor('both walls', async () => /Finding is paused/.test((await get('find')).alert));
     const searches = world.searches.length;
     await waitFor('sending to go on', async () => (await person('971544444441')).out);
     assert.equal(world.searches.length, searches);
-    ok('a Google captcha pauses finding only');
+    world.googleWall = false;
+    world.trades = true;
+    await save({ gapMin: 200, gapMax: 200 }); // the next wait leaves room for a search
+    await page.click('[data-act=find-resume]');
+    await waitFor('Google again', async () => world.searches.length > searches && !(await get('find')).alert);
+    assert.ok(!world.searches.at(-1).startsWith('bing '));
+    ok('with both asking it pauses finding only, until you press Search again');
+  }
+
+  if (PART === 'finding') {
+    /* With nobody on the list and nothing changed in Settings: what it does, and that you can see it */
+    await page.evaluate(() => chrome.storage.local.clear());
+    await save({ gapMin: 200, gapMax: 200, days: [0, 1, 2, 3, 4, 5, 6] });
+    world.trades = true;
+    await page.click('[data-act=toggle]');
+    await waitFor('the first ones', async () => (await person('971502220001')));
+    assert.match(world.searches[0], /^site:instagram\.com interior design company Dubai whatsapp 050$/);
+    const people = Object.values(await get('people'));
+    assert.deepEqual(people.map((p) => [p.instagram, p.business]).sort(), [['blue.pools', 'Blue Pools'], ['green.gardens.ae', ''], ['stone.house', 'Stone House']], 'a page, a post and a reel. No property ad, nobody private');
+    await page.waitForFunction(() => /3 seen, 3 with a mobile, 3 added/.test(document.querySelector('[data-find-log]').textContent));
+    await page.waitForFunction(() => /^Next search in \d+ seconds?$|^Sending first|^Searching/.test(document.querySelector('[data-find-now]').textContent));
+    assert.match(await page.textContent('[data-find-sum]'), /^Today: \d+ of 500 searches, 3 businesses seen, 3 with a mobile, 3 added$/);
+    ok('from an empty list, the built-in keywords bring home improvement businesses, and you see it happen');
+    const again = async () => sw.evaluate(() => locked(async () => { const s = await load(); s.find.nextAt = 0; s.run.nextAt = Date.now() + 600000; await save(s, 'find', 'run'); }));
+    await waitFor('a second search', async () => (await again(), (await get('find')).log.length > 1));
+    assert.notEqual(world.searches[1], world.searches[0]);
+    await shot('finding');
+    /* A page it doesn't know */
+    world.odd = true;
+    await waitFor('the strange page', async () => (await again(), /Something new is on its way/.test((await get('find')).log[0].problem)), 60000);
+    ok('a page it can\'t read is shown to you as it is');
   }
 
   if (PART === 'setup') {
@@ -282,7 +320,7 @@ try {
     const store = get;
     const until = waitFor;
     const say = (msg) => page.evaluate((msg) => chrome.runtime.sendMessage(msg), msg);
-    await until('the new version', async () => (await store('version')) === 2);
+    await until('the new version', async () => (await store('version')) === 3);
     assert.deepEqual(Object.values(await store('people')).map((p) => p.status).sort(), ['done', 'landline', 'queued']);
     assert.deepEqual([(await store('settings')).perDay, (await store('settings')).from, (await store('run')).on], [100, undefined, false]);
     ok('your list from version 1 comes along, with the office numbers and old limits taken out');
@@ -313,15 +351,28 @@ try {
     ok('the test message, settings and your own wording');
 
     /* Meta's API: only active businesses, numbers from the bio */
-    assert.match((await say({ type: 'instagram:connect', token: 'bad-token' })).error, /Invalid OAuth/);
+    assert.match((await say({ type: 'instagram:connect', token: 'x' })).error, /all three/);
     await page.click('[data-tab=settings]');
     for (const [k, v] of [['token', 'short'], ['appId', '123'], ['appSecret', 'abc']]) await page.fill(`[data-ig=${k}]`, v);
     await page.click('[data-act=ig-connect]');
     await page.waitForFunction(() => /Connected as @me/.test(document.querySelector('[data-ig-state]').textContent));
-    assert.ok((await store('settings')).igUntil > Date.now() + 50 * 86400000);
+    let s = await store('settings');
+    assert.deepEqual([s.igToken, s.igUntil], ['page-token', 0]);
+    assert.ok(!JSON.stringify(await sw.evaluate(() => chrome.storage.local.get())).includes('"abc"'), 'the app secret is not kept');
+    await page.waitForFunction(() => !document.querySelector('[data-ig-box]').open); // connected: the steps fold away
+    world.pageToken = false;
+    assert.equal((await say({ type: 'instagram:connect', token: 'short', appId: '123', appSecret: 'abc' })).username, 'me');
+    s = await store('settings');
+    assert.equal(s.igToken, 'good-token');
+    assert.ok(s.igUntil > Date.now() + 50 * 86400000);
+    world.pageToken = true;
+    await sw.evaluate(() => chrome.storage.local.set({ version: 2 }));
+    await sw.evaluate(() => locked(upgrade)); // connected with 2.0
+    await until('a connection that lasts', async () => (await store('settings')).igToken === 'page-token');
+    ok("connecting Meta's API once is enough, also when you did it in 2.0");
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'settings.png'), fullPage: true });
     await say({ type: 'people:remove', ids: Object.keys(await store('people')) });
-    await say({ type: 'settings:save', patch: { minPosts: 30, gapMin: 240, gapMax: 240, days: [0, 1, 2, 3, 4, 5, 6] } });
+    await say({ type: 'settings:save', patch: { kinds: ['ladies salon', 'gym', 'cafe', 'flowers'], exclude: ['spa'], areas: ['Dubai'], minPosts: 30, gapMin: 240, gapMax: 240, days: [0, 1, 2, 3, 4, 5, 6] } });
     await say({ type: 'start' });
     await until('the checked businesses', async () => ((await store('people')) || {})['+971501111115']);
     const got = Object.values(await store('people')).map((p) => [p.instagram, p.offer]).sort();

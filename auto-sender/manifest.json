@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RizcoReach Auto Sender",
   "short_name": "Auto Sender",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Finds businesses on Instagram and messages them on WhatsApp by itself. By RizcoReach.",
   "minimum_chrome_version": "116",
   "icons": {
@@ -31,6 +31,7 @@
   "host_permissions": [
     "https://web.whatsapp.com/*",
     "https://www.google.com/*",
+    "https://www.bing.com/*",
     "https://graph.facebook.com/*"
   ],
   "content_scripts": [
@@ -47,10 +48,11 @@
     {
       "matches": [
         "https://www.google.com/search*",
-        "https://www.google.com/sorry/*"
+        "https://www.google.com/sorry/*",
+        "https://www.bing.com/*"
       ],
       "js": [
-        "content/google.js"
+        "content/search.js"
       ],
       "run_at": "document_idle"
     }

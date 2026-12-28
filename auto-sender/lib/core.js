@@ -4,24 +4,25 @@
   const AS = (globalThis.AS = {});
   const MIN = 60000;
   const DAY = 24 * 60 * MIN;
+  const LISTS = globalThis.AS_LISTS || { kinds: [], areas: [], exclude: [], trade: [] }; // lib/lists.js. The WhatsApp page does without
 
   /* ------------------------------------------------------------ settings */
   AS.MAX_PER_DAY = 100; // the most the daily limit can be set to
+  AS.MAX_SEARCHES = 2000;
   AS.DEFAULTS = {
     perDay: 100, // businesses, not messages: each gets three
     days: [1, 2, 3, 4, 5, 6], // 0 is Sunday
     gapMin: 4, // minutes between two businesses
     gapMax: 9,
     offer: 'ads', // ads, website, or auto (website when their Instagram shows no website, else ads)
-    me: 'Samil from RizcoReach',
     messages: {}, // your own wording: { ads: { main: '...' } }
     find: true,
-    searchesPerDay: 40,
-    kinds: ['ladies salon', 'barbershop', 'nail salon', 'aesthetic clinic', 'dental clinic', 'gym', 'pilates studio', 'personal trainer', 'restaurant', 'cafe', 'catering', 'car detailing', 'car garage', 'interior design', 'home maintenance', 'cleaning company', 'AC repair', 'event planner', 'flower shop', 'abaya boutique', 'nursery', 'pet grooming', 'photography studio', 'travel agency'],
-    areas: ['Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Al Ain', 'Ras Al Khaimah', 'Jumeirah', 'Al Barsha', 'Business Bay', 'JLT', 'JVC', 'Dubai Marina', 'Al Quoz', 'Mirdif', 'Deira', 'Al Nahda', 'Khalifa City', 'Fujairah'],
-    exclude: ['spa', 'massage', 'grocery', 'supermarket', 'marketing agency', 'digital marketing', 'digital agency', 'web design', 'jobs', 'news'],
+    searchesPerDay: 500,
+    kinds: LISTS.kinds,
+    areas: LISTS.areas,
+    exclude: LISTS.exclude,
     activeDays: 30, // with Meta's API connected: only businesses that posted in this many days
-    minPosts: 30, // and with at least this many posts (also without the API, when Google shows the number)
+    minPosts: 30, // and with at least this many posts (also without the API, when the search shows the number)
     igToken: '',
     igAccountId: '',
     igUser: '',
@@ -39,12 +40,13 @@
     s.gapMax = Math.max(s.gapMin, num(s.gapMax, 0, 240, AS.DEFAULTS.gapMax));
     if (!Array.isArray(s.days)) s.days = AS.DEFAULTS.days;
     if (!AS.OFFERS[s.offer] && s.offer !== AUTO) s.offer = AS.DEFAULTS.offer;
-    s.searchesPerDay = Math.round(num(s.searchesPerDay, 1, 100, AS.DEFAULTS.searchesPerDay));
+    s.searchesPerDay = Math.round(num(s.searchesPerDay, 1, AS.MAX_SEARCHES, AS.DEFAULTS.searchesPerDay));
     s.activeDays = Math.round(num(s.activeDays, 1, 365, AS.DEFAULTS.activeDays));
     s.minPosts = Math.round(num(s.minPosts, 0, 10000, AS.DEFAULTS.minPosts));
     for (const k of ['kinds', 'areas', 'exclude']) {
       if (!Array.isArray(s[k])) s[k] = AS.DEFAULTS[k];
-      s[k] = [...new Set(s[k].map((x) => String(x).replace(/["\s]+/g, ' ').trim()).filter(Boolean))].slice(0, 300);
+      s[k] = [...new Set(s[k].map((x) => String(x).replace(/["\s]+/g, ' ').trim()).filter(Boolean))].slice(0, 3000);
+      if (!s[k].length && k !== 'exclude') s[k] = AS.DEFAULTS[k]; // emptied: the built-in list again
     }
     s.messages = { ...(s.messages || {}) };
     return s;
@@ -70,7 +72,9 @@
   };
 
   const NUMBER = /(?:\+|\b00)\d(?:[\s().-]*\d){7,14}|\b971(?:[\s().-]*\d){8,9}(?!\d)|\b0(?:5\d|[234679])(?:[\s.-]*\d){7}(?!\d)/g;
-  AS.phonesIn = (text) => [...new Set([...latinDigits(text || '').matchAll(NUMBER)].map((m) => AS.phone(m[0])).filter(Boolean))];
+  /** Bold, circled and keycap digits as plain ones, and no invisible marks between them: bios are full of these. */
+  const plain = (t) => latinDigits(String(t || '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe0f\u20e3]/g, ''));
+  AS.phonesIn = (text) => [...new Set([...plain(text).matchAll(NUMBER)].map((m) => AS.phone(m[0])).filter(Boolean))];
 
   /** Only UAE mobiles are ever messaged: no 04, 06 or other office lines, no 800 numbers. */
   AS.isMobile = (p) => /^\+9715\d{8}$/.test(p || '');
@@ -106,7 +110,7 @@
       topic: 'Facebook and Instagram ads',
       messages: {
         hello: HELLO,
-        main: "It's {me}\n\n{opener}\n\nMost agencies just pass on every lead that fills a form and a lot of them aren't serious. Just job seekers or suppliers wasting your time\n\nOur appointment setters personally call or WhatsApp each lead to check they're genuine. You only speak to people ready to book",
+        main: "It's Samil from RizcoReach\n\n{opener}\n\nMost agencies just pass on every lead that fills a form and a lot of them aren't serious. Just job seekers or suppliers wasting your time\n\nOur appointment setters personally call or WhatsApp each lead to check they're genuine. You only speak to people ready to book",
         close: "Let me know if you'd like a quick explanation of how it works. A quick no is fine too and I won't message again",
       },
     },
@@ -115,7 +119,7 @@
       topic: 'websites',
       messages: {
         hello: HELLO,
-        main: "It's {me}\n\n{opener}\n\nMost people look a business up before they get in touch. What they find decides if they call you or someone else\n\nWe build websites that turn those visits into bookings. One fixed price, nothing upfront and you only pay once you're happy with it",
+        main: "It's Samil from RizcoReach\n\n{opener}\n\nMost people look a business up before they get in touch. What they find decides if they call you or someone else\n\nWe build websites that turn those visits into bookings. One fixed price, nothing upfront and you only pay once you're happy with it",
         close: "Let me know if you'd like to see a few we've built. A quick no is fine too and I won't message again",
       },
     },
@@ -138,7 +142,7 @@
     return filled.replace(/\{(\w+)\}/g, (whole, k) => (k in values ? String(values[k]) : whole)).replace(/[ \t]+\n/g, '\n').trim();
   };
 
-  const FILLED = ['greeting', 'first_name', 'business', 'instagram', 'opener', 'me', 'topic', 'daytime', 'booking_link'];
+  const FILLED = ['greeting', 'first_name', 'business', 'instagram', 'opener', 'topic', 'daytime', 'booking_link'];
   /** The three messages for someone, as they go out at this hour. */
   AS.messagesFor = (c, settings, now = Date.now()) => {
     const hour = new Date(now).getHours();
@@ -148,7 +152,6 @@
       business: c.business || 'your business',
       instagram: c.instagram ? '@' + c.instagram : '',
       opener: AS.opener(c),
-      me: settings.me,
       topic: AS.OFFERS[c.offer].topic,
       daytime: hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening',
       booking_link: BOOKING_LINK,
@@ -174,54 +177,63 @@
   };
 
   /* --------------------------------------------------------------- finding
-     Google is asked for public Instagram business pages that show a WhatsApp number. Instagram itself is never
-     opened, so your account has nothing to do with it. */
-  AS.SEARCH_PASSES = [
-    { key: 'new', fresh: true, start: 0 }, // seen by Google in the last month first: new and active pages
-    { key: 'all', fresh: false, start: 0 },
-    { key: 'all2', fresh: false, start: 10 },
-  ];
+     Google (or Bing, when Google wants to know if you're a robot) is asked for public Instagram business pages that
+     show a mobile number. Instagram itself is never opened, so your account has nothing to do with it. */
+  AS.ENGINES = {
+    google: { name: 'Google', url: (q, page) => `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=en&gl=ae${page ? `&start=${page * 10}` : ''}` },
+    bing: { name: 'Bing', url: (q, page) => `https://www.bing.com/search?q=${encodeURIComponent(q)}&setlang=en&cc=AE${page ? `&first=${page * 10 + 1}` : ''}` },
+  };
+  const PAGES = 3; // of results, for each kind and area
+  const DEEPER = 3; // the next page of an area comes after this many more areas
+  const PREFIXES = ['050', '055', '052', '056', '054', '058']; // how a UAE mobile starts: pages that show one come up first
   const AGAIN = 14 * DAY; // a search that brought businesses is worth repeating: new ones open every week
   const AGAIN_EMPTY = 60 * DAY;
+  const TIRED = 3; // a kind that brought nobody this many times waits until the others have had their turn
 
-  AS.searches = (settings) => {
-    const { kinds, areas } = settings;
-    const out = [];
-    for (const pass of AS.SEARCH_PASSES)
-      for (let turn = 0; turn < areas.length; turn++)
-        for (let k = 0; k < kinds.length; k++) {
-          const area = areas[(turn + k) % areas.length];
-          out.push({ key: `${kinds[k]}|${area}|${pass.key}`.toLowerCase(), kind: kinds[k], area, fresh: pass.fresh, start: pass.start });
-        }
-    return out;
-  };
+  /** Every kind in the first area, then every kind in the next one, with the deeper pages in between. */
+  function* searches({ kinds, areas }) {
+    const rounds = areas.flatMap((area, a) => Array.from({ length: PAGES }, (_, page) => ({ area, page, order: a + page * DEEPER })));
+    for (const { area, page, order } of rounds.sort((x, y) => x.order - y.order || x.page - y.page))
+      for (let k = 0; k < kinds.length; k++) yield { key: `${kinds[k]}|${area}|${page}`.toLowerCase(), kind: kinds[k], area, page, prefix: PREFIXES[(k + order) % PREFIXES.length] };
+  }
 
   /** Searches never made come first, then the ones worth repeating, longest ago first. */
   AS.nextSearch = (settings, memory, now) => {
-    const all = AS.searches(settings);
-    const fresh = all.find((s) => !memory[s.key]);
-    if (fresh) return fresh;
-    const due = all.filter((s) => now - memory[s.key].at > (memory[s.key].added ? AGAIN : AGAIN_EMPTY));
-    return due.sort((a, b) => memory[a.key].at - memory[b.key].at)[0] || null;
+    const tried = {};
+    for (const [key, m] of Object.entries(memory)) {
+      const t = (tried[key.split('|')[0]] ||= { times: 0, added: 0 });
+      t.times++;
+      t.added += m.added;
+    }
+    const tired = new Set(Object.keys(tried).filter((k) => tried[k].times >= TIRED && !tried[k].added));
+    let later = null;
+    let again = null;
+    for (const s of searches(settings)) {
+      const m = memory[s.key];
+      if (!m) {
+        if (!tired.has(s.kind.toLowerCase())) return s;
+        later ||= s;
+      } else if (now - m.at > (m.added ? AGAIN : AGAIN_EMPTY) && (!again || m.at < memory[again.key].at)) again = s;
+    }
+    return later || again;
   };
 
-  AS.searchUrl = (s) => {
-    const q = `site:instagram.com "${s.kind}" "${s.area}" ("whatsapp" OR "wa.me" OR "+971")`;
-    return `https://www.google.com/search?q=${encodeURIComponent(q)}&hl=en&gl=ae${s.fresh ? '&tbs=qdr:m' : ''}${s.start ? `&start=${s.start}` : ''}`;
-  };
+  AS.searchUrl = (s, engine = 'google') => AS.ENGINES[engine].url(`site:instagram.com ${s.kind} ${s.area} whatsapp ${s.prefix}`, s.page);
 
   const NOT_A_HANDLE = /^(p|reel|reels|stories|explore|direct|accounts|tv|about|legal|developer|web|popular|tags|locations)$/i;
 
-  /** "✨ GLOW Salon | Best in Dubai (@glow.ae) • Instagram photos and videos" as "GLOW Salon". */
-  AS.businessName = (title, handle) => {
+  /** "✨ GLOW Salon | Best in Dubai (@glow.ae) • Instagram photos and videos" as "GLOW Salon". A post's title only
+      when it says whose it is ("Glow Salon on Instagram: ..."): the rest is caption. '' when there is no name in it. */
+  AS.businessName = (title, isPost = false) => {
     const t = String(title || '').normalize('NFKC');
+    if (isPost && !/\(@| on Instagram\b/i.test(t)) return '';
     const raw = /\(@/.test(t) ? t.split(/\(@/)[0] : t.split(/ on Instagram| [•·] | - Instagram/i)[0];
     const name = raw
-      .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u{1f1e6}-\u{1f1ff}™®©]/gu, ' ')
+      .replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u{1f1e6}-\u{1f1ff}™®©\u200e\u200f]/gu, ' ')
       .split(/\s*[|•·~]\s*|\s+[-–—:]\s+/)
       .map((x) => x.replace(/\s+/g, ' ').trim())
       .find((x) => x.length > 1);
-    return !name || /^instagram$/i.test(name) || name.length > 45 ? '' : name;
+    return !name || /^instagram$/i.test(name) || name.length > 45 || /\d[\d\s-]{5,}/.test(name) ? '' : name;
   };
 
   AS.excluded = (settings, ...texts) => {
@@ -229,30 +241,51 @@
     return settings.exclude.some((w) => all.includes(` ${w.toLowerCase()} `));
   };
 
-  /** "1,234 Followers, 56 Following, 78 Posts" as 78. null when Google doesn't show it. */
+  /** "1,234 Followers, 56 Following, 78 Posts" as 78. null when it isn't shown. */
   const postsIn = (text) => {
     const m = String(text || '').match(/(\d[\d,.]*)\s*([km])?\+?\s+posts\b/i);
     return m ? Math.round(Number(m[2] ? m[1].replace(',', '.') : m[1].replace(/[,.]/g, '')) * ({ k: 1e3, m: 1e6 }[(m[2] || '').toLowerCase()] || 1)) : null;
   };
 
-  /** Google's results as Instagram businesses, each handle once. The phone is '' when Google's text shows no mobile. */
+  const words = (t) => String(t).toLowerCase().normalize('NFKC').replace(/\b(fit|smart|fire|air)[\s-]*(out|home|pit|condition)/g, '$1$2').match(/[\p{L}\p{N}]+/gu) || [];
+  const SAYS_LITTLE = /^(company|services?|shop|store|dubai|best|luxury|home|with|and|the|for)$/;
+  /** Property ads and restaurants talk about villas, pools and kitchens too. */
+  const OTHERS = /\bfor (sale|rent)\b|real estate|propert(y|ies) (consultant|advisor|broker|agent)|realtor|brokerage|off[\s-]?plan|\b(menu|cuisine|dine|talabat|deliveroo)\b/i;
+  /** Do they do what is searched for: a home improvement trade (lib/lists.js), or a word from a kind you added? */
+  AS.fits = (settings, handle, ...texts) => {
+    const own = settings.kinds.filter((k) => !LISTS.kinds.includes(k)).flatMap(words).filter((w) => w.length > 2 && !SAYS_LITTLE.test(w));
+    const starts = [...LISTS.trade, ...own];
+    const joined = handle.toLowerCase().replace(/[._]/g, '');
+    const text = texts.join(' ');
+    if (OTHERS.test(text)) return false;
+    return words(text).some((w) => starts.some((x) => (x.length < 4 ? w === x : w.startsWith(x)))) || starts.some((x) => x.length > 3 && joined.includes(x));
+  };
+
+  /** What Google or Bing found, as Instagram businesses, each once. Posts and reels count too when it shows whose they
+      are. The phone is '' when no mobile is shown. */
   AS.readResults = (results, settings) => {
     const out = new Map();
     for (const r of results || []) {
-      let handle = '';
+      let path;
       try {
         const u = new URL(r.url);
         if (!/(^|\.)instagram\.com$/.test(u.hostname)) continue;
-        handle = u.pathname.split('/')[1] || '';
+        path = u.pathname.split('/').filter(Boolean);
       } catch {
         continue;
       }
-      if (!/^[A-Za-z0-9._]{2,30}$/.test(handle) || NOT_A_HANDLE.test(handle) || out.has(handle.toLowerCase())) continue;
-      const business = AS.businessName(r.title, handle);
-      if (!business || AS.excluded(settings, business, handle.replace(/[._]/g, ' '))) continue;
-      const posts = postsIn(r.text);
+      const text = String(r.text || '');
+      const isPost = path.some((x) => /^(p|reel|reels|tv)$/i.test(x));
+      // Google says whose post it is above the title: "Instagram · glow.ae"
+      const handle = path[0] && !NOT_A_HANDLE.test(path[0]) ? path[0] : isPost ? (`${r.title} ${text}`.match(/\(@([A-Za-z0-9._]{2,30})\)|\bInstagram\s*[·•›]\s*@?([A-Za-z0-9._]{2,30})(?=\s|$)/) || []).slice(1).find(Boolean) || '' : '';
+      if (!/^[A-Za-z0-9._]{2,30}$/.test(handle)) continue;
+      const business = AS.businessName(r.title, isPost);
+      const id = handle.toLowerCase();
+      if (AS.excluded(settings, business, handle.replace(/[._]/g, ' ')) || !AS.fits(settings, handle, r.title, text)) continue;
+      const posts = postsIn(text);
       if (posts !== null && posts < settings.minPosts) continue;
-      out.set(handle.toLowerCase(), { business, instagram: handle, phone: AS.pickPhone(AS.phonesIn(`${r.text || ''}`)), website: null, source: 'found' });
+      const one = out.get(id) || { business: '', instagram: handle, phone: '', website: null, source: 'found' };
+      out.set(id, { ...one, business: one.business || business, phone: one.phone || AS.pickPhone(AS.phonesIn(`${r.title} ${text}`)) });
     }
     return [...out.values()];
   };
@@ -262,7 +295,7 @@
     if (!info.lastPostAt || now - info.lastPostAt > settings.activeDays * DAY) return null;
     if (Number.isFinite(info.posts) && info.posts < settings.minPosts) return null;
     const site = !!info.link && !/(^|\/\/|\.)(wa\.me|whatsapp\.com|linktr\.ee|instagram\.com|facebook\.com|tiktok\.com|taplink\.\w+|beacons\.ai|bio\.link|lnk\.bio|maps\.app\.goo\.gl|goo\.gl|maps\.google\.com|g\.co)/i.test(info.link);
-    return { ...found, phone: AS.pickPhone([AS.waLinkPhone(info.link), ...AS.phonesIn(info.bio), found.phone]), website: site, lastPostAt: info.lastPostAt };
+    return { ...found, business: found.business || AS.businessName(info.name), phone: AS.pickPhone([AS.waLinkPhone(info.link), ...AS.phonesIn(info.bio), found.phone]), website: site, lastPostAt: info.lastPostAt };
   };
 
   /* -------------------------------------------------------------- people */
@@ -429,5 +462,20 @@
       settings: AS.settings({ ...keep, messages: own }),
       people: Object.fromEntries(Object.values(people || {}).map((p) => [p.id, { id: p.id, phone: p.phone, business: p.business, firstName: p.firstName, instagram: p.instagram, website: p.website, offer: p.offer, source: p.source, addedAt: p.addedAt, sent: p.sent, status: status(p), out: 0, doubt: false }])),
     };
+  };
+
+  /** Up to 2.0 it looked for all kinds of small businesses, 40 searches a day. Now home improvement, 500 a day. What
+      you added to the lists yourself stays, on top. */
+  const OLD = {
+    kinds: 'ladies salon|barbershop|nail salon|aesthetic clinic|dental clinic|gym|pilates studio|personal trainer|restaurant|cafe|catering|car detailing|car garage|interior design|home maintenance|cleaning company|AC repair|event planner|flower shop|abaya boutique|nursery|pet grooming|photography studio|travel agency'.split('|'),
+    areas: 'Dubai|Abu Dhabi|Sharjah|Ajman|Al Ain|Ras Al Khaimah|Jumeirah|Al Barsha|Business Bay|JLT|JVC|Dubai Marina|Al Quoz|Mirdif|Deira|Al Nahda|Khalifa City|Fujairah'.split('|'),
+    exclude: [],
+  };
+  AS.upgradeSearch = ({ me, ...saved }) => {
+    const s = { ...saved, searchesPerDay: AS.DEFAULTS.searchesPerDay };
+    for (const k of ['kinds', 'areas', 'exclude']) s[k] = [...(s[k] || []).filter((x) => !OLD[k].includes(x) && !LISTS[k].includes(x)), ...LISTS[k]];
+    const name = me || 'Samil from RizcoReach';
+    s.messages = Object.fromEntries(Object.entries(s.messages || {}).map(([offer, m]) => [offer, Object.fromEntries(Object.entries(m || {}).map(([k, t]) => [k, String(t || '').replaceAll('{me}', name)]))]));
+    return AS.settings(s);
   };
 })();

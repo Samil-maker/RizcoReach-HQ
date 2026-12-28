@@ -9,6 +9,10 @@ export const world = {
   noPaste: false, // a version of the page that ignores a paste
   shows: '', // what goes wrong once Send is pressed: 'covered' (sent, not drawn), 'nothing' (sent, no sign of it), 'lost' (not sent)
   googleWall: false,
+  bingWall: false,
+  odd: false, // Google shows a page nobody has seen before
+  trades: false, // the searches bring TRADES in place of BUSINESSES
+  pageToken: true, // Meta lets a Page's token look businesses up
   opened: [], // every chat that was opened: { phone, text }
   typed: [], // every number something was typed to
   searches: [],
@@ -79,11 +83,29 @@ const BUSINESSES = [
   ['tiny.gym', 'Tiny Gym (@tiny.gym) • Instagram photos and videos', '90 Followers, 12 Following, 4 Posts. WhatsApp 050 111 1117'],
   ['nonumber', 'Bloom Flowers (@nonumber) • Instagram photos and videos', 'Flowers in Dubai. DM to order'],
 ];
+const TRADES = [
+  ['blue.pools', 'Blue Pools (@blue.pools) • Instagram photos and videos', 'Swimming pools in Dubai. WhatsApp 𝟎𝟓𝟎 𝟐𝟐𝟐 𝟎𝟎𝟎𝟏'],
+  ['p/AbC1', 'Before and after of a garden in Mirdif', 'Instagram · green.gardens.ae\n120+ likes · 3 weeks ago\nLandscaping by us. Call 050 222 0002'],
+  ['stone.house/reel/x9', 'Stone House on Instagram: "Marble works"', 'Marble. +971 50 222 0003'],
+  ['ranches.homes', 'Sara Homes (@ranches.homes) • Instagram photos and videos', 'Villa with pool for sale. 050 222 0004'],
+  ['some.person', 'Sara (@some.person) • Instagram photos and videos', 'Mum in Dubai. 050 222 0005'],
+];
+/** Bing sends its links through a page of its own, with the real address in base64. */
+function bing(url) {
+  world.searches.push('bing ' + url.searchParams.get('q'));
+  if (world.bingWall) return '<div id="b_captcha"></div><p>One last step</p>';
+  return `<ol id="b_results">${TRADES.map(([h, title, text]) => `<li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&&p=1&u=a1${Buffer.from(`https://www.instagram.com/${h}/`).toString('base64url')}&ntb=1">${esc(title)}</a></h2><div class="b_caption"><p>${esc(text)}</p></div></li>`).join('')}</ol>`;
+}
 function google(url) {
   world.searches.push(url.searchParams.get('q'));
+  if (world.odd) return '<p>Something new is on its way</p>';
   if (world.googleWall) return '<form id="captcha-form"></form><p>Our systems have detected unusual traffic from your computer network.</p>';
+  if (world.trades) return found(TRADES);
   if (world.searches.length > 1) return '<div id="search">did not match any documents</div>';
-  return `<div id="search">${BUSINESSES.map(([h, title, text]) => `<div class="MjjYud"><a href="https://www.instagram.com/${h}/"><h3>${esc(title)}</h3></a><div>${esc(text)}</div></div>`).join('')}</div>`;
+  return found(BUSINESSES);
+}
+function found(list) {
+  return `<div id="search">${list.map(([h, title, text]) => `<div class="MjjYud"><a href="https://www.instagram.com/${h}/"><h3>${esc(title)}</h3></a><div>${esc(text)}</div></div>`).join('')}</div>`;
 }
 
 const API = {
@@ -94,9 +116,10 @@ const API = {
   'quiet.cafe': { biography: '050 111 1113', media: { data: [{ timestamp: '2024-01-01T10:00:00+0000' }] } },
 };
 function graph(url) {
-  if (!url.pathname.endsWith('/oauth/access_token') && url.searchParams.get('access_token') !== 'good-token') return { error: { message: 'Invalid OAuth access token', code: 190 } };
+  if (!url.pathname.endsWith('/oauth/access_token') && !['good-token', 'page-token'].includes(url.searchParams.get('access_token'))) return { error: { message: 'Invalid OAuth access token', code: 190 } };
   if (url.pathname.endsWith('/oauth/access_token')) return { access_token: 'good-token', expires_in: 5184000 };
-  if (url.pathname.endsWith('/me/accounts')) return { data: [{}, { instagram_business_account: { id: '1784', username: 'me' } }] };
+  if (url.pathname.endsWith('/me/accounts')) return { data: [{}, { access_token: 'page-token', instagram_business_account: { id: '1784', username: 'me' } }] };
+  if (!world.pageToken && url.searchParams.get('access_token') === 'page-token') return { error: { message: 'Unsupported get request', code: 100 } };
   const handle = (url.searchParams.get('fields').match(/username\(([^)]+)\)/) || [])[1];
   return API[handle] ? { business_discovery: API[handle] } : { error: { message: 'Invalid user id', code: 110 } };
 }
@@ -108,6 +131,7 @@ export async function handler(req, res) {
   const html = (v) => (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }), res.end(`<!doctype html><body>${v}`));
   if (host === 'graph.facebook.com') return json(graph(url));
   if (host === 'www.google.com' && url.pathname === '/search') return html(google(url));
+  if (host === 'www.bing.com' && url.pathname === '/search') return html(bing(url));
   if (host === 'web.whatsapp.com' && url.pathname === '/mock/send') {
     let body = '';
     for await (const c of req) body += c;

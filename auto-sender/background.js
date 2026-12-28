@@ -3,13 +3,15 @@
    messages and nothing after that: what they answer is yours. A number that isn't on WhatsApp is skipped. A warning
    or a login page on WhatsApp stops the sending and tells you: it never tries to get past it, and it never sends the
    same message twice. */
-importScripts('lib/core.js');
+importScripts('lib/lists.js', 'lib/core.js');
 
 const WA = 'https://web.whatsapp.com/';
 const OPEN_LIMIT = 3 * 60000; // a chat in which nothing happened for this long has gone wrong
 const SKIP_GAP = 15000; // before the next one, after a number that got no message
 const SEARCH_LIMIT = 60000;
-const SEARCH_GAP = [90000, 210000];
+const FEW = 10; // with fewer than this waiting it searches faster
+const SEARCH_GAP = { few: [20000, 40000], enough: [60000, 120000] };
+const LOG = 40; // searches shown on the dashboard
 const local = chrome.storage.local;
 const now = () => Date.now();
 
@@ -22,14 +24,15 @@ const locked = (fn) => {
   return p;
 };
 async function load() {
-  const s = await local.get(['settings', 'people', 'seen', 'run', 'find', 'searches']);
+  const s = await local.get(['settings', 'people', 'seen', 'run', 'find', 'searches', 'passed']);
   return {
     settings: AS.settings(s.settings),
     people: s.people || {},
     seen: s.seen || {}, // everyone ever messaged or removed, by number and @handle, so nobody is messaged twice
     run: { on: false, nextAt: 0, tabId: null, job: null, alert: '', note: '', sent: {}, slow: 0, doubts: 0, pauseUntil: 0, ...(s.run || {}) },
-    find: { nextAt: 0, job: null, alert: '', note: '', fails: 0, count: {}, ...(s.find || {}) },
+    find: { nextAt: 0, job: null, blocked: {}, alert: '', note: '', fails: 0, log: [], ...(s.find || {}) },
     searches: s.searches || {},
+    passed: s.passed || {}, // pages Meta's API said no to, and when, so they aren't looked up at every search
   };
 }
 const save = (s, ...keys) => local.set(Object.fromEntries(keys.map((k) => [k, s[k]])));
@@ -37,12 +40,17 @@ const remember = (s, p) => {
   s.seen[p.phone] = now();
   if (p.instagram) s.seen['@' + p.instagram.toLowerCase()] = now();
 };
-/** What version 1 saved, once. Every change waits for it (see `locked`). */
+/** What an older version saved, once. Every change waits for it (see `locked`). */
 const upgrade = async () => {
   const s = await local.get(['version', 'settings', 'people', 'run']);
-  if (s.version === 2) return;
-  if (s.settings || s.people) await local.set({ ...AS.upgrade(s), run: { ...(s.run || {}), on: false, job: null, alert: '', note: '', test: '' } });
-  await local.set({ version: 2 });
+  if (s.version === 3) return;
+  if (s.version !== 2 && (s.settings || s.people)) {
+    Object.assign(s, AS.upgrade(s));
+    await local.set({ people: s.people, run: { ...(s.run || {}), on: false, job: null, alert: '', note: '', test: '' } });
+  }
+  if (s.settings) await local.set({ settings: AS.upgradeSearch(s.settings), find: {}, searches: {} });
+  await local.set({ version: 3 });
+  if (s.settings && s.settings.igToken) lasting(); // connected already: make it one that doesn't run out
 };
 locked(upgrade);
 const today = () => AS.dayKey(now());
@@ -106,7 +114,7 @@ async function turn() {
   else chrome.power.releaseKeepAwake();
   badge(s);
 
-  if (s.find.job && t - s.find.job.startedAt > SEARCH_LIMIT) await searchDone(s, { error: 'Google did not answer' });
+  if (s.find.job && t - s.find.job.startedAt > SEARCH_LIMIT) await searchDone(s, { error: `${AS.ENGINES[s.find.job.engine].name} did not answer` });
   if (s.run.job) {
     if (t - s.run.job.startedAt > OPEN_LIMIT) await jobDone(s, { kind: 'slow' });
     return;
@@ -213,51 +221,78 @@ async function testDone(s, job, result) {
 }
 
 /* ------------------------------------------------------------- finding */
+const waiting = (s) => Object.values(s.people).filter((p) => p.status === 'queued').length;
+/** What today's searches came to. */
+const findToday = (find) => (find.day && find.day.key === today() ? find.day : { key: today(), searches: 0, seen: 0, mobile: 0, added: 0 });
+const engineOf = (find) => Object.keys(AS.ENGINES).find((e) => !find.blocked[e]);
+
 /** Looks for more businesses while fewer than a day's worth are waiting. */
 async function maybeSearch(s, tab) {
   const { settings, find } = s;
-  if (!settings.find || find.job || find.alert || now() < find.nextAt) return;
-  if (Object.values(s.people).filter((p) => p.status === 'queued').length >= settings.perDay) return;
-  if ((find.count[today()] || 0) >= settings.searchesPerDay) {
-    find.note = `Today's ${settings.searchesPerDay} searches are done`;
+  if (!settings.find || find.job) return;
+  const engine = engineOf(find);
+  const day = findToday(find);
+  const search = engine && now() >= find.nextAt && AS.nextSearch(settings, s.searches, now());
+  if (!engine) find.note = 'Paused';
+  else if (waiting(s) >= settings.perDay) find.note = `${waiting(s)} are waiting, enough for a day. It searches again when there are fewer`;
+  else if (day.searches >= settings.searchesPerDay) find.note = `Today's ${settings.searchesPerDay} searches are done. It goes on tomorrow`;
+  else if (now() < find.nextAt) find.note = '';
+  else if (!search) find.note = 'Every kind of business has been searched in every area. Add more in Settings';
+  else {
+    const t = await chrome.tabs.create({ windowId: tab.windowId, url: 'about:blank', active: false });
+    find.job = { ...search, engine, tabId: t.id, startedAt: now() };
+    find.day = { ...day, searches: day.searches + 1 };
+    find.note = '';
+    await save(s, 'find');
+    await chrome.tabs.update(t.id, { url: AS.searchUrl(search, engine) });
     return;
   }
-  const search = AS.nextSearch(settings, s.searches, now());
-  if (!search) {
-    find.note = 'Every kind and area has been searched. Add more in Settings';
-    return;
-  }
-  const t = await chrome.tabs.create({ windowId: tab.windowId, url: 'about:blank', active: false });
-  find.job = { ...search, tabId: t.id, startedAt: now() };
-  find.count = bump(find.count);
-  find.note = `Searching: ${search.kind}, ${search.area}`;
   await save(s, 'find');
-  await chrome.tabs.update(t.id, { url: AS.searchUrl(search) });
 }
 
-async function searchDone(s, { results, blocked, error }) {
+/** An engine that wants to know if you're a robot is left alone until you press Search again. The other one goes on. */
+function pause(find, engine, why) {
+  find.blocked[engine] = why;
+  const other = engineOf(find);
+  const name = AS.ENGINES[engine].name;
+  find.alert = other ? `${why}. It searches with ${AS.ENGINES[other].name} meanwhile. Open ${name} yourself, sort it out there, then press Search again` : `${Object.values(find.blocked).join(', ')}. Finding is paused, sending goes on. Open them yourself, sort it out there, then press Search again`;
+  notify(other ? `${name} is paused` : 'Finding is paused', find.alert);
+}
+
+async function searchDone(s, { results, blocked, error, strange }) {
   const { find, settings } = s;
   const job = find.job;
+  const { name } = AS.ENGINES[job.engine];
+  const line = { at: now(), engine: name, kind: job.kind, area: job.area, page: job.page };
   find.job = null;
-  find.nextAt = now() + SEARCH_GAP[0] + Math.random() * (SEARCH_GAP[1] - SEARCH_GAP[0]);
   chrome.tabs.remove(job.tabId).catch(() => {});
+  if (strange) error = `${name} showed a page it can't read: "${strange}"`;
   if (blocked) {
-    find.alert = `${blocked}. Finding is paused, sending goes on. Open Google yourself, then press Search again`;
-    notify('Finding is paused', find.alert);
+    line.problem = blocked;
+    pause(find, job.engine, blocked);
   } else if (error) {
-    find.fails++;
-    if (find.fails >= 3) find.alert = `${error}, three times in a row. Check the internet, then press Search again`;
+    line.problem = error;
+    if (++find.fails >= 3) {
+      find.fails = 0;
+      pause(find, job.engine, `${error}, three times in a row`);
+    }
   } else {
     find.fails = 0;
     let found = AS.readResults(results, settings);
+    line.seen = found.length;
     if (settings.igToken && settings.igAccountId) found = await checkInstagram(s, found);
-    const got = AS.add(s.people, s.seen, found.filter((f) => f.phone), settings, now());
+    found = found.filter((f) => f.phone);
+    const got = AS.add(s.people, s.seen, found, settings, now());
     s.people = got.people;
-    const m = s.searches[job.key] || { runs: 0 };
-    s.searches[job.key] = { at: now(), runs: m.runs + 1, added: got.added };
-    find.note = `Last search: ${job.kind}, ${job.area}, ${got.added} new`;
+    Object.assign(line, { mobile: found.length, added: got.added });
+    const day = findToday(find);
+    find.day = { ...day, seen: day.seen + line.seen, mobile: day.mobile + line.mobile, added: day.added + line.added };
+    s.searches[job.key] = { at: now(), added: got.added };
   }
-  await save(s, 'find', 'people', 'searches');
+  const [from, to] = waiting(s) < FEW ? SEARCH_GAP.few : SEARCH_GAP.enough;
+  find.nextAt = blocked ? now() + 3000 : now() + from + Math.random() * (to - from);
+  find.log = [line, ...find.log].slice(0, LOG);
+  await save(s, 'find', 'people', 'searches', 'passed');
   badge(s);
 }
 
@@ -275,56 +310,77 @@ async function graph(path, params) {
   }
 }
 const lookup = (settings, handle) =>
-  graph(settings.igAccountId, { access_token: settings.igToken, fields: `business_discovery.username(${handle}){biography,website,media_count,media.limit(3){timestamp}}` });
+  graph(settings.igAccountId, { access_token: settings.igToken, fields: `business_discovery.username(${handle}){name,biography,website,media_count,media.limit(3){timestamp}}` });
 const time = (t) => Date.parse(String(t || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) || 0;
 
+const PASS_AGAIN = 30 * 86400000;
 /** Keeps the businesses that posted lately and often enough, with the number and link from their bio. */
 async function checkInstagram(s, found) {
   const out = [];
   const have = new Set(Object.values(s.people).map((p) => p.instagram.toLowerCase()));
   for (const f of found) {
-    if (s.seen['@' + f.instagram.toLowerCase()] || have.has(f.instagram.toLowerCase())) continue;
+    const handle = f.instagram.toLowerCase();
+    if (s.seen['@' + handle] || have.has(handle) || now() - (s.passed[handle] || 0) < PASS_AGAIN) continue;
     const r = await lookup(s.settings, f.instagram);
     if (r.error) {
       // 100, 110: not a business account, or gone. Anything else is about the token or a limit.
       if (![100, 110].includes(r.code) || r.sub === 33) {
         s.find.igAlert = `Instagram check is off: ${r.error}`;
-        return [...out, ...found.slice(found.indexOf(f))]; // the rest go in on what Google showed
+        return [...out, ...found.slice(found.indexOf(f))]; // the rest go in on what the search showed
       }
+      s.passed[handle] = now();
       continue;
     }
     s.find.igAlert = '';
     const b = r.business_discovery || {};
     const posts = ((b.media || {}).data || []).map((m) => time(m.timestamp));
-    const kept = AS.withInstagram(f, { bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts), posts: b.media_count }, s.settings, now());
+    const kept = AS.withInstagram(f, { name: b.name, bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts), posts: b.media_count }, s.settings, now());
     if (kept && kept.phone) out.push(kept);
+    else s.passed[handle] = now();
   }
   return out;
 }
 
-async function connectInstagram({ token, appId, appSecret }) {
-  let igToken = String(token || '').trim();
-  let igUntil = 0;
-  if (!igToken) return { error: 'Paste the access token first' };
-  if (appId && appSecret) {
-    const long = await graph('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: appId.trim(), client_secret: appSecret.trim(), fb_exchange_token: igToken });
-    if (long.error) return { error: long.error };
-    igToken = long.access_token || igToken;
-    igUntil = long.expires_in ? now() + long.expires_in * 1000 : 0;
-  }
-  const pages = await graph('me/accounts', { access_token: igToken, fields: 'instagram_business_account{id,username}' });
+/** The token of the Facebook Page an Instagram account belongs to. Meta gives that one no end date when it comes from a
+    60 day token, so connecting once is enough. The 60 day one stays when lookups don't work with the Page's. */
+async function lookupToken(userToken) {
+  const pages = await graph('me/accounts', { access_token: userToken, fields: 'access_token,instagram_business_account{id,username}' });
   if (pages.error) return { error: pages.error };
-  const account = (pages.data || []).map((p) => p.instagram_business_account).find(Boolean);
-  if (!account) return { error: 'None of your Facebook pages has an Instagram business account linked' };
-  const test = await lookup({ igToken, igAccountId: account.id }, account.username);
-  if (test.error) return { error: `Your account reads fine, but looking up a business failed: ${test.error}` };
-  await locked(async () => {
+  const page = (pages.data || []).find((p) => p.instagram_business_account);
+  if (!page) return { error: 'None of your Facebook pages has an Instagram business account linked' };
+  const { id, username } = page.instagram_business_account;
+  let problem = '';
+  for (const token of [page.access_token, userToken].filter(Boolean)) {
+    const test = await lookup({ igToken: token, igAccountId: id }, username);
+    if (!test.error) return { igToken: token, igAccountId: id, igUser: username, lasts: token !== userToken };
+    problem = test.error;
+  }
+  return { error: `Your account reads fine, but looking up a business failed: ${problem}` };
+}
+const keepToken = (patch) =>
+  locked(async () => {
     const s = await load();
-    Object.assign(s.settings, { igToken, igAccountId: account.id, igUser: account.username, igUntil });
+    Object.assign(s.settings, patch);
     s.find.igAlert = '';
     await save(s, 'settings', 'find');
   });
-  return { username: account.username };
+
+async function connectInstagram({ token, appId, appSecret }) {
+  let userToken = String(token || '').trim();
+  if (!userToken || !appId || !appSecret) return { error: 'Fill in all three boxes' };
+  const long = await graph('oauth/access_token', { grant_type: 'fb_exchange_token', client_id: appId.trim(), client_secret: appSecret.trim(), fb_exchange_token: userToken });
+  if (long.error) return { error: long.error };
+  userToken = long.access_token || userToken;
+  const { error, lasts, ...found } = await lookupToken(userToken);
+  if (error) return { error };
+  await keepToken({ ...found, igUntil: lasts || !long.expires_in ? 0 : now() + long.expires_in * 1000 });
+  return { username: found.igUser };
+}
+/** For who connected with an older version: their 60 day token becomes one without an end date, if Meta allows it. */
+async function lasting() {
+  const { settings } = await load();
+  const { error, lasts, ...found } = await lookupToken(settings.igToken);
+  if (!error && lasts) await keepToken({ ...found, igUntil: 0 });
 }
 
 /* ------------------------------------------------------------- messages */
@@ -376,24 +432,26 @@ const handlers = {
       if (s.run.job && s.run.job.no === no) await jobDone(s, result);
       return true;
     }),
-  /* from the Google page */
-  'google:hello': async (_, sender) => {
+  /* from Google's or Bing's page */
+  'search:hello': async (_, sender) => {
     const { find } = await load();
     return !!(find.job && sender.tab && sender.tab.id === find.job.tabId);
   },
-  'google:results': (msg, sender) =>
+  'search:results': (msg, sender) =>
     locked(async () => {
       const s = await load();
-      if (s.find.job && sender.tab && s.find.job.tabId === sender.tab.id) await searchDone(s, msg);
-      tickIn(500);
+      if (!s.find.job || !sender.tab || s.find.job.tabId !== sender.tab.id) return false;
+      await searchDone(s, msg);
+      tickIn(AS.next(s.people) ? 500 : s.find.nextAt - now());
       return true;
     }),
   /* from the dashboard */
   start: async () => {
     await locked(async () => {
       const s = await load();
-      Object.assign(s.run, { on: true, alert: '', note: 'Starting', slow: 0, doubts: 0, pauseUntil: 0 });
-      await save(s, 'run');
+      Object.assign(s.run, { on: true, alert: '', note: 'Opening WhatsApp', slow: 0, doubts: 0, pauseUntil: 0 });
+      s.find.nextAt = 0;
+      await save(s, 'run', 'find');
     });
     tick();
     return true;
@@ -412,7 +470,7 @@ const handlers = {
   'find:resume': async () => {
     await locked(async () => {
       const s = await load();
-      Object.assign(s.find, { alert: '', fails: 0, nextAt: 0 });
+      Object.assign(s.find, { alert: '', blocked: {}, fails: 0, nextAt: 0 });
       await save(s, 'find');
     });
     tick();

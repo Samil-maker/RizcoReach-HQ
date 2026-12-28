@@ -26,15 +26,52 @@ function renderRun() {
   $('[data-dot]').className = run.on || finishing ? 'on' : run.alert ? 'bad' : '';
   $('[data-state]').textContent = run.on ? 'Running' : finishing ? 'Stopping' : run.alert ? 'Stopped' : 'Off';
   const next = run.on && run.nextAt > Date.now() && run.note === 'Waiting before the next one' ? `Next one around ${new Date(run.nextAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : run.note;
-  $('[data-note]').textContent = run.on ? [next, settings.find && find.note].filter(Boolean).join('. ') : finishing ? 'Finishing the one it started' : run.alert || run.note || 'Press Start once. It finds businesses and messages them by itself while Chrome is open.';
+  $('[data-note]').textContent = run.on ? next : finishing ? 'Finishing the one it started' : run.alert || run.note || 'Press Start once. It finds businesses and messages them by itself while Chrome is open.';
   const b = $('[data-act=toggle]');
   b.textContent = run.on ? 'Stop' : 'Start';
   b.classList.toggle('stop', !!run.on);
   $('[data-find-alert] span').textContent = find.alert || '';
   $('[data-find-alert]').hidden = !find.alert;
   $('[data-test]').textContent = run.test || '';
-  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ''}` : 'Not connected');
+  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ". You don't have to do this again"}` : 'Not connected');
 }
+
+/* ------------------------------------------------- what it is searching */
+const FEW_LINES = 6;
+function renderFinder() {
+  const { run, find, settings } = S;
+  $('[data-finder]').hidden = !settings.find;
+  if (!settings.find) return;
+  const { job } = find;
+  const wait = Math.ceil(((find.nextAt || 0) - Date.now()) / 1000);
+  const place = (x) => `${x.kind}, ${x.area}${x.page ? `, page ${x.page + 1}` : ''}`;
+  $('.now i').className = job ? 'busy' : run.on && !find.note ? 'on' : '';
+  $('[data-find-now]').textContent = job
+    ? `Searching ${AS.ENGINES[job.engine].name}: ${place(job)}`
+    : !run.on
+      ? 'Not searching. Press Start'
+      : find.note || (run.job ? 'Sending first, then it searches on' : wait > 0 ? `Next search in ${wait} second${wait === 1 ? '' : 's'}` : 'Starting the next search');
+  const day = find.day && find.day.key === AS.dayKey(Date.now()) ? find.day : { searches: 0, seen: 0, mobile: 0, added: 0 };
+  $('[data-find-sum]').textContent = `Today: ${day.searches} of ${settings.searchesPerDay} searches, ${day.seen} businesses seen, ${day.mobile} with a mobile, ${day.added} added`;
+}
+function renderLog() {
+  const log = S.find.log || [];
+  $('[data-find-log]').replaceChildren(
+    ...log.slice(0, S.allLog ? log.length : FEW_LINES).map((x) =>
+      el(
+        'li',
+        {},
+        el('time', { textContent: new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }),
+        el('span', { textContent: `${x.kind}, ${x.area}${x.page ? `, page ${x.page + 1}` : ''}` }),
+        el('span', { className: x.problem ? 'st you' : x.added ? 'st good' : 'st', textContent: x.problem || (x.seen ? `${x.seen} seen, ${x.mobile} with a mobile, ${x.added} added` : 'Nobody new here') }),
+      ),
+    ),
+  );
+  const b = $('[data-act=log]');
+  b.hidden = log.length <= FEW_LINES;
+  b.textContent = S.allLog ? 'Show fewer' : `Show the last ${log.length} searches`;
+}
+setInterval(renderFinder, 1000); // the countdown
 
 /* ------------------------------------------------------------- people */
 /** The people the filter and the search leave. */
@@ -167,6 +204,8 @@ function renderSettings() {
     else if (LISTS.includes(f.name)) f.value = s[f.name].join('\n');
     else f.value = s[f.name];
   }
+  for (const k of LISTS) $(`[data-n=${k}]`).textContent = s[k].length;
+  $('[data-ig-box]').open = !s.igToken;
 }
 form.onsubmit = async (e) => {
   e.preventDefault();
@@ -191,18 +230,21 @@ const remove = (ids) => send({ type: 'people:remove', ids });
 const ACTIONS = {
   toggle: () => send({ type: S.run.on ? 'stop' : 'start' }),
   'find-resume': () => send({ type: 'find:resume' }),
+  log: () => ((S.allLog = !S.allLog), renderLog()),
   add: () => addList($('[data-list]').value),
   test: async () => {
     const r = await send({ type: 'test', phone: $('[data-test-phone]').value, offer: form.offer.value });
     if (r.error) $('[data-test]').textContent = r.error;
   },
   'ig-connect': async () => {
-    const out = $('[data-ig-state]');
+    const out = $('[data-ig-said]');
     out.textContent = 'Connecting';
     const v = Object.fromEntries($$('[data-ig]').map((i) => [i.dataset.ig, i.value.trim()]));
     const r = await send({ type: 'instagram:connect', ...v });
-    out.textContent = r.error || `Connected as @${r.username}`;
-    if (!r.error) $$('[data-ig]').forEach((i) => (i.value = ''));
+    out.textContent = r.error || '';
+    if (r.error) return;
+    $$('[data-ig]').forEach((i) => (i.value = ''));
+    $('[data-ig-box]').open = false;
   },
   remove: () => {
     const ids = shown().map((p) => p.id);
@@ -242,12 +284,16 @@ const read = (s) => Object.assign(S, { settings: 'settings' in s ? AS.settings(s
 chrome.storage.onChanged.addListener((changes) => {
   read(Object.fromEntries(Object.entries(changes).map(([k, c]) => [k, c.newValue])));
   renderRun();
+  renderFinder();
+  if (changes.find) renderLog();
   if (changes.people || changes.run || changes.settings) renderPeople();
   if (changes.settings && !form.contains(document.activeElement)) renderSettings();
 });
 chrome.storage.local.get(['settings', 'people', 'run', 'find']).then((s) => {
   read(s);
   renderRun();
+  renderFinder();
+  renderLog();
   renderPeople();
   renderMessages();
   renderSettings();

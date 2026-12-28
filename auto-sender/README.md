@@ -2,8 +2,9 @@
 
 Press **Start** once. By itself, on your Mac, it:
 
-1. **Finds** public Instagram business pages that show a mobile number, through Google. Pages Google saw in the last
-   month come first. It never opens Instagram, so your Instagram account has nothing to do with it.
+1. **Finds** home improvement businesses in the UAE (interior design, fit out, renovation, pools, gardens and so on)
+   whose Instagram page shows a mobile number, through Google. It never opens Instagram, so your Instagram account has
+   nothing to do with it.
 2. **Messages** each one from your own WhatsApp Web, in three messages: hello, the main one, and the question.
 
 It goes on until your list is finished (or, with finding on, until the day's limit). Replies are yours: it sends nothing
@@ -11,7 +12,7 @@ after the three. It has nothing to do with Lead Hunter: its own list, its own se
 
 ## Install (2 minutes)
 
-1. Unzip `auto-sender-2.0.0.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
+1. Unzip `auto-sender-2.1.0.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
 2. In Chrome open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Press **Load unpacked** and choose the folder. The dashboard opens. Pin the icon to come back to it.
 4. Open web.whatsapp.com once and link it with your phone.
@@ -33,6 +34,19 @@ sees it as a new extension with an empty list.
   more a day, the higher the risk.
 - **UAE rules** cover marketing messages on social apps. Ask a lawyer how they apply to messaging businesses.
 
+## Finding businesses
+
+- **People** shows it live: what it is searching now, when the next search is, today's totals, and what each of the
+  last searches brought.
+- It comes with over 900 kinds of business and over 120 areas (Settings), and makes 500 searches a day at most (2000 if
+  you want). It searches from the top of the lists down: put your own first. Empty a box to get its built-in list back.
+- With fewer than 10 people waiting it searches every 20 to 40 seconds, else every one to two minutes. With a day's worth
+  waiting it stops searching until there are fewer.
+- **Google will ask if you're a robot now and then**, sooner with more searches a day. It then goes on with Bing. Open
+  Google yourself, answer it, and press **Search again**.
+- A page has to show it is in one of the trades, or a kind you added. Property ads, restaurants and names with the words
+  in **Leave out names with** are left out.
+
 ## Who gets a message
 
 - **UAE mobiles only (05).** Never 04, 06 or another office line, never 800 numbers, never numbers from abroad.
@@ -40,10 +54,10 @@ sees it as a new extension with an empty list.
 - Never anyone you already have a chat with (nothing is typed there), or who was messaged before, even if you removed them.
 - A number that is only behind Instagram's **Contact** button can't be seen from outside. Add those under **Add your own
   list**.
-- Names with the words in **Leave out names with** are skipped (spa, massage, marketing agency and so on).
-- **Only active pages.** Connect Meta's Instagram API (the steps are in Settings): then only pages that posted in the last
-  30 days and have at least 30 posts are messaged, and more numbers are found in their bios. Without it, pages with
-  fewer than 30 posts are left out only when Google shows the number.
+- **Only active pages.** Connect Meta's Instagram API once (the steps are in Settings): then only pages that posted in the
+  last 30 days and have at least 30 posts are messaged, and more numbers are found in their bios. The connection is
+  remembered. Meta can still end it, for example when you change your Facebook password: Settings then says so. Without
+  it, pages with fewer than 30 posts are left out only when the search shows the number.
 
 **Taking people off:** the × on a row, or **Remove all** for everyone the filter shows.
 
@@ -55,7 +69,8 @@ sees it as a new extension with an empty list.
 | WhatsApp shows a warning | Leave the number alone for some days. Starting again right away is how numbers get banned |
 | WhatsApp Web is logged out, or open somewhere else | Log in, or press **Use here**, in its window. Press **Start** |
 | WhatsApp didn't show the last three messages as sent | Look at the WhatsApp window. Its page may have changed: ask for a fix |
-| Finding is paused (Google asked if you're a robot) | Open Google yourself. Press **Search again**. Sending goes on meanwhile |
+| Google (or Bing) asked if you're a robot | Open it yourself and answer. Press **Search again**. Sending goes on meanwhile |
+| It showed a page it can't read | Its page may have changed: send a photo of that line and ask for a fix |
 
 It never tries to get past any of these.
 
@@ -68,10 +83,11 @@ Hormozi principles in `CLAUDE.md`.
 
 | File | What it does |
 | --- | --- |
-| `lib/core.js` | Everything without a browser: numbers, searches, messages, limits, who is next, version 1's data |
+| `lib/lists.js` | The kinds of business, areas and names to leave out it comes with |
+| `lib/core.js` | Everything without a browser: numbers, searches, messages, limits, who is next, older versions' data |
 | `background.js` | The worker: one turn every half minute, one WhatsApp chat at a time, the searches, Meta's API |
 | `content/whatsapp.js` | Looks at the chat, types, presses Send, checks it went. What depends on WhatsApp's page is at the top |
-| `content/google.js` | Reads the results page of its own searches |
+| `content/search.js` | Reads the results pages of its own searches, on Google and Bing |
 | `dashboard/`, `fonts/` | People, Messages, Settings, in the website's look |
 
 How a message is never sent twice: right before Send is pressed, the message is saved as in doubt. It counts as sent once
@@ -80,7 +96,7 @@ if not the business is left under **To look at**.
 
 ```
 npm test                          # lib/core.js
-node auto-sender/test/e2e.mjs     # real Chromium with stand-ins for WhatsApp, Google and Meta (test/world.mjs)
+node auto-sender/test/e2e.mjs     # real Chromium with stand-ins for WhatsApp, Google, Bing and Meta (test/world.mjs)
 ```
 
 The stand-ins are built from how those pages are known to look. They can't prove that the real WhatsApp Web works the
