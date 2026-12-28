@@ -34,7 +34,7 @@ links are `MEETING_LINK`, `FORM_LINK` and `ELHEEN_LINK`. Elheen emails never men
 
 ## Standing rules
 
-- No Instagram scraping, and no automated Instagram messages.
+- No Instagram scraping.
 - Automated WhatsApp messages only in `auto-sender/`: Samil asked for them in December 2026, knowing they break
   WhatsApp's terms and can cost the number. It keeps its daily limit (100 businesses at most), messages UAE mobiles only
   (never 04, 06, 800 or another office number), sends each business its three messages once and nothing after them
