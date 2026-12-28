@@ -30,7 +30,7 @@ async function load() {
     people: s.people || {},
     seen: s.seen || {}, // everyone ever messaged or removed, by number and @handle, so nobody is messaged twice
     run: { on: false, nextAt: 0, tabId: null, job: null, alert: '', note: '', sent: {}, slow: 0, doubts: 0, pauseUntil: 0, ...(s.run || {}) },
-    find: { nextAt: 0, job: null, blocked: {}, alert: '', note: '', fails: 0, log: [], ...(s.find || {}) },
+    find: { nextAt: 0, job: null, blocked: {}, alert: '', note: '', fails: 0, empty: [], log: [], ...(s.find || {}) },
     searches: s.searches || {},
     passed: s.passed || {}, // pages Meta's API said no to, and when, so they aren't looked up at every search
   };
@@ -259,7 +259,8 @@ function pause(find, engine, why) {
   notify(other ? `${name} is paused` : 'Finding is paused', find.alert);
 }
 
-async function searchDone(s, { results, blocked, error, strange }) {
+const EMPTY = 3;
+async function searchDone(s, { results, blocked, error, strange, none }) {
   const { find, settings } = s;
   const job = find.job;
   const { name } = AS.ENGINES[job.engine];
@@ -288,6 +289,14 @@ async function searchDone(s, { results, blocked, error, strange }) {
     const day = findToday(find);
     find.day = { ...day, seen: day.seen + line.seen, mobile: day.mobile + line.mobile, added: day.added + line.added };
     s.searches[job.key] = { at: now(), added: got.added };
+    // Plain words always find something. "No results" one after the other is an engine that quietly refuses: those
+    // searches are kept for later, not taken as done.
+    if (!none) find.empty = [];
+    else if (!job.page && find.empty.push(job.key) >= EMPTY) {
+      for (const key of find.empty) delete s.searches[key];
+      find.empty = [];
+      pause(find, job.engine, `${name} says it finds nothing, ${EMPTY} times in a row`);
+    }
   }
   const [from, to] = waiting(s) < FEW ? SEARCH_GAP.few : SEARCH_GAP.enough;
   find.nextAt = blocked ? now() + 3000 : now() + from + Math.random() * (to - from);
@@ -470,7 +479,7 @@ const handlers = {
   'find:resume': async () => {
     await locked(async () => {
       const s = await load();
-      Object.assign(s.find, { alert: '', blocked: {}, fails: 0, nextAt: 0 });
+      Object.assign(s.find, { alert: '', blocked: {}, fails: 0, empty: [], nextAt: 0 });
       await save(s, 'find');
     });
     tick();

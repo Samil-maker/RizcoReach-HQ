@@ -306,6 +306,12 @@ try {
     world.odd = true;
     await waitFor('the strange page', async () => (await again(), /Something new is on its way/.test((await get('find')).log[0].problem)), 60000);
     ok('a page it can\'t read is shown to you as it is');
+    /* An engine that says "no results" to everything */
+    Object.assign(world, { odd: false, none: true });
+    const before = Object.keys(await get('searches')).length;
+    await waitFor('Bing', async () => (await again(), /^Google says it finds nothing, 3 times in a row\. It searches with Bing/.test((await get('find')).alert)), 60000);
+    assert.equal(Object.keys(await get('searches')).length, before, 'those searches are not taken as done');
+    ok('an engine that quietly finds nothing is left alone, and its searches are kept');
   }
 
   if (PART === 'setup') {

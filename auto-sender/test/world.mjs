@@ -10,6 +10,7 @@ export const world = {
   shows: '', // what goes wrong once Send is pressed: 'covered' (sent, not drawn), 'nothing' (sent, no sign of it), 'lost' (not sent)
   googleWall: false,
   bingWall: false,
+  none: false, // Google says there is nothing, whatever is asked
   odd: false, // Google shows a page nobody has seen before
   trades: false, // the searches bring TRADES in place of BUSINESSES
   pageToken: true, // Meta lets a Page's token look businesses up
@@ -100,8 +101,9 @@ function google(url) {
   world.searches.push(url.searchParams.get('q'));
   if (world.odd) return '<p>Something new is on its way</p>';
   if (world.googleWall) return '<form id="captcha-form"></form><p>Our systems have detected unusual traffic from your computer network.</p>';
+  if (world.none) return '<div id="search">Your search did not match any documents.</div>';
   if (world.trades) return found(TRADES);
-  if (world.searches.length > 1) return '<div id="search">did not match any documents</div>';
+  if (world.searches.length > 1) return found([['old.page', 'Old Page (@old.page) • Instagram photos and videos', 'Nothing about what was asked']]);
   return found(BUSINESSES);
 }
 function found(list) {

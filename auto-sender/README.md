@@ -12,7 +12,7 @@ after the three. It has nothing to do with Lead Hunter: its own list, its own se
 
 ## Install (2 minutes)
 
-1. Unzip `auto-sender-2.1.0.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
+1. Unzip `auto-sender-2.1.1.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
 2. In Chrome open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Press **Load unpacked** and choose the folder. The dashboard opens. Pin the icon to come back to it.
 4. Open web.whatsapp.com once and link it with your phone.
@@ -70,6 +70,7 @@ sees it as a new extension with an empty list.
 | WhatsApp Web is logged out, or open somewhere else | Log in, or press **Use here**, in its window. Press **Start** |
 | WhatsApp didn't show the last three messages as sent | Look at the WhatsApp window. Its page may have changed: ask for a fix |
 | Google (or Bing) asked if you're a robot | Open it yourself and answer. Press **Search again**. Sending goes on meanwhile |
+| Google (or Bing) says it finds nothing, 3 times in a row | It quietly refuses to answer. The other one takes over, and those searches are kept for later |
 | It showed a page it can't read | Its page may have changed: send a photo of that line and ask for a fix |
 
 It never tries to get past any of these.

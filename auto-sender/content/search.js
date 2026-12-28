@@ -53,13 +53,13 @@
       if (i) await ask({ type: 'sleep', ms: 500 });
       wall = blocked();
       results = read();
-      none = /did not match any documents|no results found|there are no results/i.test(page(4000));
+      none = !!document.querySelector('#b_results .b_no') || /did not match any documents|no results found|there are no results/i.test(page(4000));
     }
     if (results.length) {
       await ask({ type: 'sleep', ms: 400 }); // the last ones may still be coming in
       results = read();
     }
     // Neither results, nor "no results", nor a wall: what the page says goes along, so it can be seen what is wrong.
-    ask({ type: 'search:results', blocked: wall, results: results.slice(0, 30), strange: !wall && !none && !results.length ? page(140).replace(/\s+/g, ' ') || 'an empty page' : '' });
+    ask({ type: 'search:results', blocked: wall, results: results.slice(0, 30), none, strange: !wall && !none && !results.length ? page(140).replace(/\s+/g, ' ') || 'an empty page' : '' });
   })();
 })();
