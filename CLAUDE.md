@@ -3,7 +3,8 @@
 RizcoReach is Samil's Dubai agency (websites and Meta ads). Elheen (elheen.com) is the side business, a booking
 system, run as the "booking" campaign. `lead-hunter/` is the Chrome extension that finds leads, `cold-email/` the
 Python cold email system that runs on Samil's Mac, `auto-sender/` a separate Chrome extension that finds
-businesses and messages them on WhatsApp by itself.
+businesses and messages them on WhatsApp by itself, and `insta-sender/` the same thing on Instagram (one message each,
+only from the accounts listed in its Settings, never the main RizcoReach account).
 
 ## Everything follows Alex Hormozi's principles
 
@@ -45,4 +46,5 @@ links are `MEETING_LINK`, `FORM_LINK` and `ELHEEN_LINK`. Elheen emails never men
 - Don't run tasks in the background, and don't use subagents: keep usage low.
 - No force pushes: a fresh branch per change, squash merged.
 - Tests: `cd cold-email && python3 -m pytest -q` (also on Python 3.9, the Mac's version), `npm test`,
-  `node lead-hunter/test/e2e.mjs` for Lead Hunter and `node auto-sender/test/e2e.mjs` for Auto Sender.
+  `node lead-hunter/test/e2e.mjs` for Lead Hunter, `node auto-sender/test/e2e.mjs` for Auto Sender and
+  `node insta-sender/test/e2e.mjs` for Insta Sender.
