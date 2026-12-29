@@ -1,5 +1,5 @@
 /* Auto Sender: the worker that runs it. Every half minute it looks at what is next: message the next business, or
-   search for more. One WhatsApp chat at a time, in its own window, on your own WhatsApp Web. Each business gets three
+   search for more businesses on Instagram and see that they still post. One WhatsApp chat at a time, in its own window, on your own WhatsApp Web. Each business gets three
    messages and nothing after that: what they answer is yours. A number that isn't on WhatsApp is skipped. A warning
    or a login page on WhatsApp stops the sending and tells you: it never tries to get past it, and it never sends the
    same message twice. */
@@ -43,14 +43,15 @@ const remember = (s, p) => {
 /** What an older version saved, once. Every change waits for it (see `locked`). */
 const upgrade = async () => {
   const s = await local.get(['version', 'settings', 'people', 'run']);
-  if (s.version === 3) return;
-  if (s.version !== 2 && (s.settings || s.people)) {
+  if (s.version === 4) return;
+  if (![2, 3].includes(s.version) && (s.settings || s.people)) {
     Object.assign(s, AS.upgrade(s));
     await local.set({ people: s.people, run: { ...(s.run || {}), on: false, job: null, alert: '', note: '', test: '' } });
   }
-  if (s.settings) await local.set({ settings: AS.upgradeSearch(s.settings), find: {}, searches: {} });
-  await local.set({ version: 3 });
-  if (s.settings && s.settings.igToken) lasting(); // connected already: make it one that doesn't run out
+  if (s.version !== 3 && s.settings) await local.set({ settings: AS.upgradeSearch(s.settings), find: {}, searches: {} });
+  if (s.people) await local.set({ people: AS.sortOut(s.people, AS.settings(s.settings)) }); // up to 2.1 a page could get in without a recent post
+  await local.set({ version: 4 });
+  if (s.version !== 3 && s.settings && s.settings.igToken) lasting(); // connected already: make it one that doesn't run out
 };
 locked(upgrade);
 const today = () => AS.dayKey(now());
@@ -121,7 +122,7 @@ async function turn() {
   }
   if (!s.run.on || t < s.run.pauseUntil) return;
   const next = AS.next(s.people);
-  if (!next && !s.settings.find) {
+  if (!next && !s.settings.find && !AS.nextCheck(s.people)) {
     Object.assign(s.run, { on: false, note: 'Finished. Everyone on your list has been messaged' });
     notify('Your list is finished', 'Everyone on it has been messaged. Add more and press Start to go on');
     badge(s);
@@ -226,13 +227,15 @@ const waiting = (s) => Object.values(s.people).filter((p) => p.status === 'queue
 const findToday = (find) => (find.day && find.day.key === today() ? find.day : { key: today(), searches: 0, seen: 0, mobile: 0, added: 0 });
 const engineOf = (find) => Object.keys(AS.ENGINES).find((e) => !find.blocked[e]);
 
-/** Looks for more businesses while fewer than a day's worth are waiting. */
+/** While fewer than a day's worth are waiting: sees if who it found still posts, then looks for more. */
 async function maybeSearch(s, tab) {
   const { settings, find } = s;
-  if (!settings.find || find.job) return;
+  const check = AS.nextCheck(s.people);
+  if ((!settings.find && !check) || find.job) return;
+  if (check && connected(settings) && waiting(s) < settings.perDay && now() >= find.nextAt && (await checkWaiting(s))) return tickIn(1000);
   const engine = engineOf(find);
   const day = findToday(find);
-  const search = engine && now() >= find.nextAt && AS.nextSearch(settings, s.searches, now());
+  const search = engine && now() >= find.nextAt && (check ? { check: check.id, handle: check.instagram } : AS.nextSearch(settings, s.searches, now()));
   if (!engine) find.note = 'Paused';
   else if (waiting(s) >= settings.perDay) find.note = `${waiting(s)} are waiting, enough for a day. It searches again when there are fewer`;
   else if (day.searches >= settings.searchesPerDay) find.note = `Today's ${settings.searchesPerDay} searches are done. It goes on tomorrow`;
@@ -244,7 +247,7 @@ async function maybeSearch(s, tab) {
     find.day = { ...day, searches: day.searches + 1 };
     find.note = '';
     await save(s, 'find');
-    await chrome.tabs.update(t.id, { url: AS.searchUrl(search, engine) });
+    await chrome.tabs.update(t.id, { url: check ? AS.checkUrl(check.instagram, engine, settings, now()) : AS.searchUrl(search, engine) });
     return;
   }
   await save(s, 'find');
@@ -264,7 +267,15 @@ async function searchDone(s, { results, blocked, error, strange, none }) {
   const { find, settings } = s;
   const job = find.job;
   const { name } = AS.ENGINES[job.engine];
-  const line = { at: now(), engine: name, kind: job.kind, area: job.area, page: job.page };
+  const line = { at: now(), engine: name, ...(job.check ? { handle: job.handle } : { kind: job.kind, area: job.area, page: job.page }) };
+  /** Plain words always find something. "No results" one after the other is an engine that quietly refuses: those
+      searches are kept for later, not taken as done. */
+  const empty = (key) => {
+    if (find.empty.push(key) < EMPTY) return;
+    for (const k of find.empty) delete s.searches[k];
+    find.empty = [];
+    pause(find, job.engine, `${name} says it finds nothing, ${EMPTY} times in a row`);
+  };
   find.job = null;
   chrome.tabs.remove(job.tabId).catch(() => {});
   if (strange) error = `${name} showed a page it can't read: "${strange}"`;
@@ -277,26 +288,32 @@ async function searchDone(s, { results, blocked, error, strange, none }) {
       find.fails = 0;
       pause(find, job.engine, `${error}, three times in a row`);
     }
+  } else if (job.check) {
+    find.fails = 0;
+    const p = s.people[job.check];
+    if (!none) find.empty = [];
+    if (none && job.engine === 'bing') empty('@' + job.handle); // it was asked without a date, so their page itself should be there
+    else if (p && p.status === 'checking') {
+      p.lastPostAt = AS.provenBy(results, job.handle, job.engine, settings, now());
+      p.status = p.lastPostAt ? 'queued' : 'quiet';
+      line.added = p.lastPostAt ? 1 : 0;
+      const day = findToday(find);
+      find.day = { ...day, added: day.added + line.added };
+    }
   } else {
     find.fails = 0;
-    let found = AS.readResults(results, settings);
+    let found = AS.readResults(results, settings, now());
     line.seen = found.length;
-    if (settings.igToken && settings.igAccountId) found = await checkInstagram(s, found);
+    if (connected(settings)) found = await checkInstagram(s, found);
     found = found.filter((f) => f.phone);
     const got = AS.add(s.people, s.seen, found, settings, now());
     s.people = got.people;
-    Object.assign(line, { mobile: found.length, added: got.added });
+    Object.assign(line, { mobile: found.length, added: got.added, check: got.check });
     const day = findToday(find);
     find.day = { ...day, seen: day.seen + line.seen, mobile: day.mobile + line.mobile, added: day.added + line.added };
-    s.searches[job.key] = { at: now(), added: got.added };
-    // Plain words always find something. "No results" one after the other is an engine that quietly refuses: those
-    // searches are kept for later, not taken as done.
+    s.searches[job.key] = { at: now(), added: got.added + got.check };
     if (!none) find.empty = [];
-    else if (!job.page && find.empty.push(job.key) >= EMPTY) {
-      for (const key of find.empty) delete s.searches[key];
-      find.empty = [];
-      pause(find, job.engine, `${name} says it finds nothing, ${EMPTY} times in a row`);
-    }
+    else if (!job.page) empty(job.key);
   }
   const [from, to] = waiting(s) < FEW ? SEARCH_GAP.few : SEARCH_GAP.enough;
   find.nextAt = blocked ? now() + 3000 : now() + from + Math.random() * (to - from);
@@ -322,6 +339,34 @@ const lookup = (settings, handle) =>
   graph(settings.igAccountId, { access_token: settings.igToken, fields: `business_discovery.username(${handle}){name,biography,website,media_count,media.limit(3){timestamp}}` });
 const time = (t) => Date.parse(String(t || '').replace(/([+-]\d{2})(\d{2})$/, '$1:$2')) || 0;
 
+const connected = (settings) => !!(settings.igToken && settings.igAccountId);
+/** What Meta knows of a page: `kept` with what is in their bio, or null when it is quiet, small, gone or private.
+    `off` when the API itself doesn't work. */
+async function meta(s, f) {
+  const r = await lookup(s.settings, f.instagram);
+  // 100, 110: not a business account, or gone. Anything else is about the token or a limit.
+  if (r.error && (![100, 110].includes(r.code) || r.sub === 33)) {
+    s.find.igAlert = `Meta's check is off, so it looks for recent posts on Google. ${r.error}`;
+    return { off: true };
+  }
+  if (r.error) return { kept: null };
+  s.find.igAlert = '';
+  const b = r.business_discovery || {};
+  const posts = ((b.media || {}).data || []).map((m) => time(m.timestamp));
+  return { kept: AS.withInstagram(f, { name: b.name, bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts), posts: b.media_count }, s.settings, now()) };
+}
+/** Asks Meta about those who still have to show a recent post, some at a time. False when it can't. */
+async function checkWaiting(s) {
+  for (let i = 0, p; i < 10 && (p = AS.nextCheck(s.people)); i++) {
+    const { kept, off } = await meta(s, p);
+    if (off) return false;
+    Object.assign(p, kept ? { status: 'queued', lastPostAt: kept.lastPostAt, website: kept.website, business: kept.business } : { status: 'quiet' });
+    if (kept && s.settings.offer === 'auto') p.offer = kept.website === false ? 'website' : 'ads';
+  }
+  await save(s, 'people', 'find');
+  return true;
+}
+
 const PASS_AGAIN = 30 * 86400000;
 /** Keeps the businesses that posted lately and often enough, with the number and link from their bio. */
 async function checkInstagram(s, found) {
@@ -330,20 +375,8 @@ async function checkInstagram(s, found) {
   for (const f of found) {
     const handle = f.instagram.toLowerCase();
     if (s.seen['@' + handle] || have.has(handle) || now() - (s.passed[handle] || 0) < PASS_AGAIN) continue;
-    const r = await lookup(s.settings, f.instagram);
-    if (r.error) {
-      // 100, 110: not a business account, or gone. Anything else is about the token or a limit.
-      if (![100, 110].includes(r.code) || r.sub === 33) {
-        s.find.igAlert = `Instagram check is off: ${r.error}`;
-        return [...out, ...found.slice(found.indexOf(f))]; // the rest go in on what the search showed
-      }
-      s.passed[handle] = now();
-      continue;
-    }
-    s.find.igAlert = '';
-    const b = r.business_discovery || {};
-    const posts = ((b.media || {}).data || []).map((m) => time(m.timestamp));
-    const kept = AS.withInstagram(f, { name: b.name, bio: b.biography || '', link: b.website || '', lastPostAt: Math.max(0, ...posts), posts: b.media_count }, s.settings, now());
+    const { kept, off } = await meta(s, f);
+    if (off) return [...out, ...found.slice(found.indexOf(f))]; // the rest are checked one by one, like without the API
     if (kept && kept.phone) out.push(kept);
     else s.passed[handle] = now();
   }
@@ -371,7 +404,8 @@ const keepToken = (patch) =>
     const s = await load();
     Object.assign(s.settings, patch);
     s.find.igAlert = '';
-    await save(s, 'settings', 'find');
+    for (const p of Object.values(s.people)) if (p.status === 'quiet') p.status = 'checking'; // Meta knows more than Google shows
+    await save(s, 'settings', 'find', 'people');
   });
 
 async function connectInstagram({ token, appId, appSecret }) {
@@ -489,7 +523,8 @@ const handlers = {
     await locked(async () => {
       const s = await load();
       s.settings = AS.settings({ ...s.settings, ...patch });
-      await save(s, 'settings');
+      s.people = AS.sortOut(s.people, s.settings, s.run.job && s.run.job.id);
+      await save(s, 'settings', 'people');
     });
     tick();
     return true;
@@ -506,6 +541,11 @@ const handlers = {
     locked(async () => {
       const s = await load();
       const p = s.people[id];
+      if (p && p.status === 'quiet' && status === 'queued') {
+        Object.assign(p, { status, source: 'list' }); // you looked yourself: yours from now on
+        await save(s, 'people');
+        return true;
+      }
       if (!p || !['done', 'stopped'].includes(status)) return false;
       Object.assign(p, { status, error: '' });
       remember(s, p);

@@ -3,16 +3,17 @@
 Press **Start** once. By itself, on your Mac, it:
 
 1. **Finds** home improvement businesses in the UAE (interior design, fit out, renovation, pools, gardens and so on)
-   whose Instagram page shows a mobile number, through Google. It never opens Instagram, so your Instagram account has
-   nothing to do with it.
-2. **Messages** each one from your own WhatsApp Web, in three messages: hello, the main one, and the question.
+   on Instagram, with a mobile number, through Google. It never opens Instagram, so your Instagram account has nothing to
+   do with it.
+2. **Checks** that they posted on Instagram in the last 30 days. No recent post seen: no message.
+3. **Messages** each one from your own WhatsApp Web, in three messages: hello, the main one, and the question.
 
 It goes on until your list is finished (or, with finding on, until the day's limit). Replies are yours: it sends nothing
 after the three. It has nothing to do with Lead Hunter: its own list, its own settings.
 
 ## Install (2 minutes)
 
-1. Unzip `auto-sender-2.1.1.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
+1. Unzip `auto-sender-2.2.0.zip` somewhere it can stay (or use the `auto-sender` folder of this repo).
 2. In Chrome open `chrome://extensions` and turn on **Developer mode** (top right).
 3. Press **Load unpacked** and choose the folder. The dashboard opens. Pin the icon to come back to it.
 4. Open web.whatsapp.com once and link it with your phone.
@@ -42,6 +43,8 @@ sees it as a new extension with an empty list.
   you want). It searches from the top of the lists down: put your own first. Empty a box to get its built-in list back.
 - With fewer than 10 people waiting it searches every 20 to 40 seconds, else every one to two minutes. With a day's worth
   waiting it stops searching until there are fewer.
+- **Did they post lately?** After a search, each new business gets a check of its own (**Checking**). With Meta's API
+  connected that takes no search. Without it, it is one more search for each, out of the same 500.
 - **Google will ask if you're a robot now and then**, sooner with more searches a day. It then goes on with Bing. Open
   Google yourself, answer it, and press **Search again**.
 - A page has to show it is in one of the trades, or a kind you added. Property ads, restaurants and names with the words
@@ -49,15 +52,22 @@ sees it as a new extension with an empty list.
 
 ## Who gets a message
 
+- **Only from Instagram.** Every search is for Instagram pages only. Your own lists too: a business without an Instagram
+  page is left out. Write it like `Glow Interiors, @glow.ae, 050 123 4567`. Settings can turn that off for your lists.
 - **UAE mobiles only (05).** Never 04, 06 or another office line, never 800 numbers, never numbers from abroad.
 - **Not on WhatsApp?** It closes WhatsApp's pop up, puts them under **Skipped** and goes on.
 - Never anyone you already have a chat with (nothing is typed there), or who was messaged before, even if you removed them.
 - A number that is only behind Instagram's **Contact** button can't be seen from outside. Add those under **Add your own
   list**.
-- **Only active pages.** Connect Meta's Instagram API once (the steps are in Settings): then only pages that posted in the
-  last 30 days and have at least 30 posts are messaged, and more numbers are found in their bios. The connection is
-  remembered. Meta can still end it, for example when you change your Facebook password: Settings then says so. Without
-  it, pages with fewer than 30 posts are left out only when the search shows the number.
+- **Only active pages.** What it finds is messaged only after a post from the last 30 days was seen (Settings). There are
+  two ways to see one:
+  - **Meta's Instagram API**, connected once (the steps are in Settings). This is the exact one: the date of their last
+    post, at least 30 posts, and more numbers, from their bios. Meta can end the connection, for example when you change
+    your Facebook password: Settings then says so, and Google takes over.
+  - **Google**, without it. It looks for their posts of the last 30 days. Google doesn't know every post, so some active
+    businesses are missed, and fewer than 30 posts is noticed only when a search shows the number.
+- **No recent post seen** is under **Skipped**. If you know they are active, open them there and press **Message them
+  anyway**. Your own lists aren't checked for posts: you picked those.
 
 **Taking people off:** the × on a row, or **Remove all** for everyone the filter shows.
 

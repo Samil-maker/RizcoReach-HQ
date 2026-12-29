@@ -17,11 +17,12 @@
     offer: 'ads', // ads, website, or auto (website when their Instagram shows no website, else ads)
     messages: {}, // your own wording: { ads: { main: '...' } }
     find: true,
+    onlyInstagram: true, // your own list too: a business without an Instagram page is left out
     searchesPerDay: 500,
     kinds: LISTS.kinds,
     areas: LISTS.areas,
     exclude: LISTS.exclude,
-    activeDays: 30, // with Meta's API connected: only businesses that posted in this many days
+    activeDays: 30, // what it finds is messaged only with proof of a post in this many days
     minPosts: 30, // and with at least this many posts (also without the API, when the search shows the number)
     igToken: '',
     igAccountId: '',
@@ -48,6 +49,7 @@
       s[k] = [...new Set(s[k].map((x) => String(x).replace(/["\s]+/g, ' ').trim()).filter(Boolean))].slice(0, 3000);
       if (!s[k].length && k !== 'exclude') s[k] = AS.DEFAULTS[k]; // emptied: the built-in list again
     }
+    s.onlyInstagram = s.onlyInstagram !== false;
     s.messages = { ...(s.messages || {}) };
     return s;
   };
@@ -261,31 +263,65 @@
     return words(text).some((w) => starts.some((x) => (x.length < 4 ? w === x : w.startsWith(x)))) || starts.some((x) => x.length > 3 && joined.includes(x));
   };
 
+  const AGO = { minute: 0, hour: 0, day: 1, week: 7, month: 30, year: 365 };
+  /** When a post is from, by the date Google or Bing shows with it: "120+ likes · 3 weeks ago" or "12 Dec 2026 — ...".
+      Only where they put it, not in the middle of a caption. "3 weeks" can be nearly four: it counts as the oldest it
+      can be. 0 when no date is shown. */
+  AS.postedAt = (text, now) => {
+    const at = [];
+    for (const [, n, unit] of String(text).matchAll(/(?:^|[\n·•|])\s*(\d{1,3})\s+(minute|hour|day|week|month|year)s?\s+ago(?![a-z])/g))
+      at.push(now - (Number(n) * AGO[unit] + Math.max(0, AGO[unit] - 1)) * DAY);
+    for (const [, d1, m1, y1, m2, d2, y2] of String(text).matchAll(/(?:^|[\n·•|])\s*(?:(\d{1,2}) ([A-Z][a-z]{2})[a-z]* (\d{4})|([A-Z][a-z]{2})[a-z]* (\d{1,2}), (\d{4}))\s*(?=$|[\n·•|—–]|\.\.\.|…)/g))
+      at.push(Date.parse(`${d1 || d2} ${m1 || m2} ${y1 || y2}`) || 0);
+    return Math.max(0, ...at.filter((t) => t <= now + DAY));
+  };
+  /** Is this a business that may be messaged: found with proof of a recent post, or one from your own list? */
+  AS.postedLately = (p, settings, now) => p.source !== 'found' || now - (p.lastPostAt || 0) <= (settings.activeDays + 1) * DAY;
+
+  /** Whose page, post or reel a result is. '' when it doesn't show that. */
+  const whose = (r) => {
+    let path;
+    try {
+      const u = new URL(r.url);
+      if (!/(^|\.)instagram\.com$/.test(u.hostname)) return { handle: '' };
+      path = u.pathname.split('/').filter(Boolean);
+    } catch {
+      return { handle: '' };
+    }
+    const isPost = path.some((x) => /^(p|reel|reels|tv)$/i.test(x));
+    // Google says whose post it is above the title: "Instagram · glow.ae"
+    const handle = path[0] && !NOT_A_HANDLE.test(path[0]) ? path[0] : isPost ? (`${r.title} ${r.text || ''}`.match(/\(@([A-Za-z0-9._]{2,30})\)|\bInstagram\s*[·•›]\s*@?([A-Za-z0-9._]{2,30})(?=\s|$)/) || []).slice(1).find(Boolean) || '' : '';
+    return { handle: /^[A-Za-z0-9._]{2,30}$/.test(handle) ? handle : '', isPost };
+  };
+
+  /** Looks for recent posts of one business. Google can leave out what is older by itself, Bing only shows the date. */
+  AS.checkUrl = (handle, engine, settings, now) => AS.ENGINES[engine].url(`site:instagram.com ${handle}${engine === 'google' ? ` after:${AS.dayKey(now - settings.activeDays * DAY)}` : ''}`, 0);
+  /** Their newest post in what that search found, if it is recent enough. Else 0. */
+  AS.provenBy = (results, handle, engine, settings, now) => {
+    const since = now - settings.activeDays * DAY;
+    const posts = (results || []).filter((r) => {
+      const w = whose(r);
+      return w.isPost && w.handle.toLowerCase() === handle.toLowerCase();
+    });
+    const newest = Math.max(0, ...posts.map((r) => AS.postedAt(r.text, now) || (engine === 'google' ? since : 0)));
+    return newest >= since ? newest : 0;
+  };
+
   /** What Google or Bing found, as Instagram businesses, each once. Posts and reels count too when it shows whose they
-      are. The phone is '' when no mobile is shown. */
-  AS.readResults = (results, settings) => {
+      are. The phone is '' when no mobile is shown, lastPostAt 0 when no post with a date is. */
+  AS.readResults = (results, settings, now = Date.now()) => {
     const out = new Map();
     for (const r of results || []) {
-      let path;
-      try {
-        const u = new URL(r.url);
-        if (!/(^|\.)instagram\.com$/.test(u.hostname)) continue;
-        path = u.pathname.split('/').filter(Boolean);
-      } catch {
-        continue;
-      }
+      const { handle, isPost } = whose(r);
+      if (!handle) continue;
       const text = String(r.text || '');
-      const isPost = path.some((x) => /^(p|reel|reels|tv)$/i.test(x));
-      // Google says whose post it is above the title: "Instagram · glow.ae"
-      const handle = path[0] && !NOT_A_HANDLE.test(path[0]) ? path[0] : isPost ? (`${r.title} ${text}`.match(/\(@([A-Za-z0-9._]{2,30})\)|\bInstagram\s*[·•›]\s*@?([A-Za-z0-9._]{2,30})(?=\s|$)/) || []).slice(1).find(Boolean) || '' : '';
-      if (!/^[A-Za-z0-9._]{2,30}$/.test(handle)) continue;
       const business = AS.businessName(r.title, isPost);
       const id = handle.toLowerCase();
       if (AS.excluded(settings, business, handle.replace(/[._]/g, ' ')) || !AS.fits(settings, handle, r.title, text)) continue;
       const posts = postsIn(text);
       if (posts !== null && posts < settings.minPosts) continue;
-      const one = out.get(id) || { business: '', instagram: handle, phone: '', website: null, source: 'found' };
-      out.set(id, { ...one, business: one.business || business, phone: one.phone || AS.pickPhone(AS.phonesIn(`${r.title} ${text}`)) });
+      const one = out.get(id) || { business: '', instagram: handle, phone: '', website: null, source: 'found', lastPostAt: 0 };
+      out.set(id, { ...one, business: one.business || business, phone: one.phone || AS.pickPhone(AS.phonesIn(`${r.title} ${text}`)), lastPostAt: Math.max(one.lastPostAt, isPost ? AS.postedAt(text, now) : 0) });
     }
     return [...out.values()];
   };
@@ -300,12 +336,15 @@
 
   /* -------------------------------------------------------------- people */
   AS.STATUS = {
+    checking: 'Checking for a recent post',
     queued: 'Waiting to send',
     done: 'Sent',
     check: 'Look at this one',
     talked: 'Already in your chats',
     nowhatsapp: 'Not on WhatsApp',
     landline: 'Not a mobile number',
+    quiet: 'No recent post seen',
+    noinsta: 'No Instagram page',
     stopped: 'Never message',
   };
 
@@ -323,7 +362,8 @@
       website: typeof p.website === 'boolean' ? p.website : null, // null: not known, so never mentioned
       offer: AS.OFFERS[p.offer] ? p.offer : settings.offer !== AUTO ? settings.offer : p.website === false ? 'website' : 'ads',
       source: clip(p.source, 20) || 'list',
-      status: 'queued',
+      lastPostAt: Number(p.lastPostAt) || 0,
+      status: AS.postedLately(p, settings, now) ? 'queued' : 'checking',
       addedAt: now,
       sent: [], // { at, text }: each message that went out
       out: 0, // how many of the three
@@ -381,8 +421,9 @@
     return rows.map((r) => {
       const phone = best(r.flatMap(numbersIn));
       if (!phone) return { phone: '', business: r.join(' ') };
-      const names = r.map((f) => (/^https?:/.test(f) ? '' : numbersIn(f).length ? latinDigits(f).replace(NUMBER, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/^[\d\s().+-]+$/, '').replace(/[\s:|,/-]+$/, '').trim() : f));
-      return { phone, business: names.find(Boolean) || '' };
+      const instagram = ((r.join(' ').match(/instagram\.com\/([A-Za-z0-9._]{2,30})|(?:^|[\s(])@([A-Za-z0-9._]{2,30})/i) || []).slice(1).find(Boolean) || '').replace(/\.+$/, '');
+      const names = r.map((f) => f.replace(/(https?:\/\/)?(www\.)?instagram\.com\S*/gi, ' ').replace(/(^|[\s(])@[A-Za-z0-9._]{2,30}\)?/g, ' ').trim()).map((f) => (/^https?:/.test(f) ? '' : numbersIn(f).length ? latinDigits(f).replace(NUMBER, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/^[\d\s().+-]+$/, '').replace(/[\s:|,/-]+$/, '').trim() : f));
+      return { phone, business: names.find(Boolean) || '', instagram };
     });
   };
   const numbersIn = (field) => {
@@ -394,28 +435,48 @@
 
   /** Adds people, leaving out anyone here already or messaged before, and every number that is not a UAE mobile.
       `seen` outlives a removed person: a time when they were messaged, or 'removed' when you took them off before
-      that. Someone you removed isn't found again by itself, but you can still add them yourself. */
+      that. Someone you removed isn't found again by itself, but you can still add them yourself. Who was found without
+      proof of a recent post is `check`, not added yet: a post seen later on still gets them in. */
   AS.add = (people, seen, list, settings, now = Date.now()) => {
-    const out = { added: 0, known: 0, bad: 0, office: 0 };
+    const out = { added: 0, check: 0, known: 0, bad: 0, office: 0, noinsta: 0 };
     const next = { ...people };
-    const handles = new Set(Object.values(people).map((p) => p.instagram.toLowerCase()).filter(Boolean));
+    const handles = new Map(Object.values(people).filter((p) => p.instagram).map((p) => [p.instagram.toLowerCase(), p.id]));
+    let order = 0;
     for (const p of list) {
-      const person = AS.person(p, settings, now + out.added);
+      const person = AS.person(p, settings, now);
       if (!person) out.bad++;
       else if (!AS.isMobile(person.phone)) out.office++;
+      else if (settings.onlyInstagram && !person.instagram) out.noinsta++;
       else {
         const handle = person.instagram.toLowerCase();
-        const before = (key) => !!seen[key] && !(seen[key] === 'removed' && person.source === 'list');
-        if (next[person.id] || before(person.phone) || (handle && (handles.has(handle) || before('@' + handle)))) out.known++;
-        else {
-          next[person.id] = person;
-          if (handle) handles.add(handle);
+        const here = next[person.id] || next[handles.get(handle)];
+        if (here && ['checking', 'quiet'].includes(here.status) && person.status === 'queued') {
+          next[here.id] = { ...here, status: 'queued', lastPostAt: person.lastPostAt };
           out.added++;
+          continue;
+        }
+        const before = (key) => !!seen[key] && !(seen[key] === 'removed' && person.source === 'list');
+        if (here || before(person.phone) || (handle && before('@' + handle))) out.known++;
+        else {
+          next[person.id] = { ...person, addedAt: now + order++ };
+          if (handle) handles.set(handle, person.id);
+          out[person.status === 'checking' ? 'check' : 'added']++;
         }
       }
     }
     return { people: next, ...out };
   };
+
+  /** Everyone waiting, by the rules of now: found without proof of a recent post is checked first, and a business
+      without an Instagram page waits only when you allow it. Who got part of it already gets the rest. */
+  AS.sortOut = (people, settings, busy = '') =>
+    Object.fromEntries(
+      Object.entries(people).map(([id, p]) => {
+        if (id === busy || !['queued', 'noinsta'].includes(p.status) || AS.unfinished(p)) return [id, p];
+        const status = settings.onlyInstagram && !p.instagram ? 'noinsta' : p.source === 'found' && !p.lastPostAt ? 'checking' : 'queued';
+        return [id, { ...p, status }];
+      }),
+    );
 
   /* ------------------------------------------------------- who, and when */
   AS.dayKey = (t) => {
@@ -430,6 +491,9 @@
     Object.values(people)
       .filter((p) => p.status === 'queued' && AS.isMobile(p.phone))
       .sort((a, b) => AS.unfinished(b) - AS.unfinished(a) || a.addedAt - b.addedAt)[0] || null;
+
+  /** Who has to show a recent post first, longest waiting first. */
+  AS.nextCheck = (people) => Object.values(people).filter((p) => p.status === 'checking').sort((a, b) => a.addedAt - b.addedAt)[0] || null;
 
   /** Why nothing should be sent right now, or ''. */
   AS.waitReason = ({ settings, people, sentToday, nextAt, now }) => {

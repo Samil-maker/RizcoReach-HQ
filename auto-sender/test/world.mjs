@@ -17,6 +17,9 @@ export const world = {
   opened: [], // every chat that was opened: { phone, text }
   typed: [], // every number something was typed to
   searches: [],
+  checks: [], // searches for the posts of one business
+  last: {}, // see posts()
+  bingNone: false,
   greets: {},
 };
 
@@ -91,23 +94,40 @@ const TRADES = [
   ['ranches.homes', 'Sara Homes (@ranches.homes) • Instagram photos and videos', 'Villa with pool for sale. 050 222 0004'],
   ['some.person', 'Sara (@some.person) • Instagram photos and videos', 'Mum in Dubai. 050 222 0005'],
 ];
+/** What a search for one business finds: its page, and its posts of late. In world.last by name: what is shown with the
+    newest post, or null for no posts. Google leaves out what is older by itself when asked to. */
+function posts(q, bing) {
+  const [, h, after] = q.match(/^site:instagram\.com ([\w.]+)( after:\d{4}-\d\d-\d\d)?$/);
+  world.checks.push(`${bing ? 'bing ' : ''}${h}${after || ''}`);
+  const shown = h in world.last ? world.last[h] : '3 days ago';
+  const list = [[`${h}/`, `${h} (@${h}) • Instagram photos and videos`, 'Their page'], ['p/other1', 'A villa', 'Instagram · somebody.else\n12 likes · 1 day ago\nNot theirs']];
+  if (shown !== null) list.push([`${h}/p/Xy1`, 'Our latest work', `Instagram · ${h}\n40+ likes${shown && ` · ${shown}`}\nFinished this week`]);
+  return after && shown === null ? null : list;
+}
+const CHECK = /^site:instagram\.com [\w.]+( after:\S+)?$/;
 /** Bing sends its links through a page of its own, with the real address in base64. */
 function bing(url) {
-  world.searches.push('bing ' + url.searchParams.get('q'));
+  const q = url.searchParams.get('q');
+  const check = CHECK.test(q);
+  if (!check) world.searches.push('bing ' + q);
   if (world.bingWall) return '<div id="b_captcha"></div><p>One last step</p>';
-  return `<ol id="b_results">${TRADES.map(([h, title, text]) => `<li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&&p=1&u=a1${Buffer.from(`https://www.instagram.com/${h}/`).toString('base64url')}&ntb=1">${esc(title)}</a></h2><div class="b_caption"><p>${esc(text)}</p></div></li>`).join('')}</ol>`;
+  if (world.bingNone) return '<ol id="b_results"><li class="b_no">There are no results</li></ol>';
+  return `<ol id="b_results">${(check ? posts(q, true) : TRADES).map(([h, title, text]) => `<li class="b_algo"><h2><a href="https://www.bing.com/ck/a?!&&p=1&u=a1${Buffer.from(`https://www.instagram.com/${h}/`).toString('base64url')}&ntb=1">${esc(title)}</a></h2><div class="b_caption"><p>${esc(text).replaceAll('\n', '<br>')}</p></div></li>`).join('')}</ol>`;
 }
 function google(url) {
-  world.searches.push(url.searchParams.get('q'));
+  const q = url.searchParams.get('q');
+  const check = CHECK.test(q);
+  if (!check) world.searches.push(q);
   if (world.odd) return '<p>Something new is on its way</p>';
   if (world.googleWall) return '<form id="captcha-form"></form><p>Our systems have detected unusual traffic from your computer network.</p>';
   if (world.none) return '<div id="search">Your search did not match any documents.</div>';
+  if (check) return found(posts(q)) || '<div id="search">Your search did not match any documents.</div>';
   if (world.trades) return found(TRADES);
   if (world.searches.length > 1) return found([['old.page', 'Old Page (@old.page) • Instagram photos and videos', 'Nothing about what was asked']]);
   return found(BUSINESSES);
 }
 function found(list) {
-  return `<div id="search">${list.map(([h, title, text]) => `<div class="MjjYud"><a href="https://www.instagram.com/${h}/"><h3>${esc(title)}</h3></a><div>${esc(text)}</div></div>`).join('')}</div>`;
+  return list && `<div id="search">${list.map(([h, title, text]) => `<div class="MjjYud"><a href="https://www.instagram.com/${h}/"><h3>${esc(title)}</h3></a><div>${esc(text).replaceAll('\n', '<br>')}</div></div>`).join('')}</div>`;
 }
 
 const API = {

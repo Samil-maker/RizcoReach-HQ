@@ -12,10 +12,11 @@ const el = (tag, props = {}, ...children) => {
 const S = { settings: AS.settings({}), people: {}, run: {}, find: {}, filter: 'all', offer: 'ads', open: new Set() };
 const FILTERS = {
   all: ['Everyone', () => true],
+  checking: ['Checking', (p) => p.status === 'checking'],
   queue: ['Waiting', (p) => p.status === 'queued'],
   sent: ['Sent', (p) => p.status === 'done'],
   look: ['To look at', (p) => p.status === 'check'],
-  skipped: ['Skipped', (p) => ['talked', 'nowhatsapp', 'landline', 'stopped'].includes(p.status)],
+  skipped: ['Skipped', (p) => ['quiet', 'noinsta', 'talked', 'nowhatsapp', 'landline', 'stopped'].includes(p.status)],
 };
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
@@ -33,21 +34,22 @@ function renderRun() {
   $('[data-find-alert] span').textContent = find.alert || '';
   $('[data-find-alert]').hidden = !find.alert;
   $('[data-test]').textContent = run.test || '';
-  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ". You don't have to do this again"}` : 'Not connected');
+  $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ". You don't have to do this again"}` : 'Not connected. It works without, but every page then takes a search of its own to check, so fewer get in');
 }
 
 /* ------------------------------------------------- what it is searching */
 const FEW_LINES = 6;
 function renderFinder() {
   const { run, find, settings } = S;
-  $('[data-finder]').hidden = !settings.find;
-  if (!settings.find) return;
+  const off = !settings.find && !Object.values(S.people).some(FILTERS.checking[1]);
+  $('[data-finder]').hidden = off;
+  if (off) return;
   const { job } = find;
   const wait = Math.ceil(((find.nextAt || 0) - Date.now()) / 1000);
   const place = (x) => `${x.kind}, ${x.area}${x.page ? `, page ${x.page + 1}` : ''}`;
   $('.now i').className = job ? 'busy' : run.on && !find.note ? 'on' : '';
   $('[data-find-now]').textContent = job
-    ? `Searching ${AS.ENGINES[job.engine].name}: ${place(job)}`
+    ? `Searching ${AS.ENGINES[job.engine].name}: ${job.check ? `did @${job.handle} post lately?` : place(job)}`
     : !run.on
       ? 'Not searching. Press Start'
       : find.note || (run.job ? 'Sending first, then it searches on' : wait > 0 ? `Next search in ${wait} second${wait === 1 ? '' : 's'}` : 'Starting the next search');
@@ -62,8 +64,8 @@ function renderLog() {
         'li',
         {},
         el('time', { textContent: new Date(x.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }),
-        el('span', { textContent: `${x.kind}, ${x.area}${x.page ? `, page ${x.page + 1}` : ''}` }),
-        el('span', { className: x.problem ? 'st you' : x.added ? 'st good' : 'st', textContent: x.problem || (x.seen ? `${x.seen} seen, ${x.mobile} with a mobile, ${x.added} added` : 'Nobody new here') }),
+        el('span', { textContent: x.handle ? `Did @${x.handle} post lately?` : `${x.kind}, ${x.area}${x.page ? `, page ${x.page + 1}` : ''}` }),
+        el('span', { className: x.problem ? 'st you' : x.added ? 'st good' : 'st', textContent: x.problem || (x.handle ? (x.added ? 'Yes, added' : 'No recent post seen') : x.seen ? `${x.seen} seen, ${x.mobile} with a mobile, ${x.added} added${x.check ? `, ${x.check} to check` : ''}` : 'Nobody new here') }),
       ),
     ),
   );
@@ -96,7 +98,7 @@ function renderPeople() {
     ].map(([label, n, of]) => el('div', {}, el('dt', { textContent: label }), el('dd', {}, String(n), of ? el('small', { textContent: of }) : ''))),
   );
   $('[data-filters]').replaceChildren(
-    ...Object.entries(FILTERS).map(([k, [label]]) => {
+    ...Object.entries(FILTERS).filter(([k]) => k !== 'checking' || S.filter === k || count(k)).map(([k, [label]]) => {
       const b = el('button', { type: 'button', textContent: k === 'all' ? label : `${label} ${count(k)}` });
       b.setAttribute('aria-pressed', S.filter === k);
       b.onclick = () => ((S.filter = k), renderPeople());
@@ -146,6 +148,7 @@ function more(p) {
       { className: 'row' },
       link('Open chat', `https://wa.me/${p.phone.slice(1)}`),
       p.instagram ? link('Instagram', `https://www.instagram.com/${encodeURIComponent(p.instagram)}/`) : '',
+      p.status === 'quiet' ? act('Message them anyway', { type: 'person:set', id: p.id, status: 'queued' }) : '',
       p.status === 'check' ? act('It was sent', { type: 'person:set', id: p.id, status: 'done' }) : '',
       p.status === 'stopped' ? '' : act('Never message', { type: 'person:set', id: p.id, status: 'stopped' }),
     ),
@@ -223,7 +226,7 @@ form.onsubmit = async (e) => {
 async function addList(text) {
   const out = $('[data-added]');
   const r = await send({ type: 'people:add', list: AS.parseList(text) });
-  out.textContent = r.error || [`${r.added} added`, r.known && `${r.known} messaged or here already`, r.office && `${r.office} left out (not a UAE mobile)`, r.bad && `${r.bad} with no number`].filter(Boolean).join(', ');
+  out.textContent = r.error || [`${r.added} added`, r.known && `${r.known} messaged or here already`, r.office && `${r.office} left out (not a UAE mobile)`, r.noinsta && `${r.noinsta} left out (no Instagram page)`, r.bad && `${r.bad} with no number`].filter(Boolean).join(', ');
   if (r.added) $('[data-list]').value = '';
 }
 const remove = (ids) => send({ type: 'people:remove', ids });

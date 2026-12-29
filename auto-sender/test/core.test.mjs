@@ -89,16 +89,56 @@ test('adding people: nobody twice, by number or Instagram', () => {
   assert.deepEqual(list.map((p) => [p.business, p.phone, p.instagram, p.website]), [['Glow, Salon', '+971501234567', 'glow.ae', null], ['Fit Gym', '+971551112222', 'fit', true], ['No Number', '', '', null]]);
   let r = AS.add({}, {}, list, s, 1);
   assert.deepEqual([r.added, r.known, r.bad], [2, 0, 1]);
-  const office = AS.add({}, {}, AS.parseList('Office, 04 123 4567\nToll, 800 1234\nBoth, 04 123 4567, 050 123 4567\nphone in name 06 123 4567 / 052 111 2222'), s);
+  const any = S({ onlyInstagram: false });
+  const office = AS.add({}, {}, AS.parseList('Office, 04 123 4567\nToll, 800 1234\nBoth, 04 123 4567, 050 123 4567\nphone in name 06 123 4567 / 052 111 2222'), any);
   assert.deepEqual([Object.keys(office.people), office.office, office.bad], [['+971501234567', '+971521112222'], 1, 1]);
   const removed = { '+971501234567': 'removed', '+971551112222': 5 };
-  assert.equal(AS.add({}, removed, [{ phone: '0501234567' }, { phone: '0551112222' }], s).added, 1, 'you can add back who you removed before they got anything');
-  assert.equal(AS.add({}, removed, [{ phone: '0501234567', source: 'found' }], s).added, 0, 'it is not found again by itself');
-  r = AS.add(r.people, { '+971521112222': 1, '@seen': 1 }, [{ phone: '0501234567' }, { phone: '0521112222' }, { phone: '0523334444', instagram: 'Glow.ae' }, { phone: '0523334445', instagram: 'seen' }], s);
+  assert.equal(AS.add({}, removed, [{ phone: '0501234567' }, { phone: '0551112222' }], any).added, 1, 'you can add back who you removed before they got anything');
+  assert.equal(AS.add({}, removed, [{ phone: '0501234567', source: 'found' }], any).known, 1, 'it is not found again by itself');
+  r = AS.add(r.people, { '+971521112222': 1, '@seen': 1 }, [{ phone: '0501234567' }, { phone: '0521112222' }, { phone: '0523334444', instagram: 'Glow.ae' }, { phone: '0523334445', instagram: 'seen' }], any);
   assert.deepEqual([r.added, r.known], [0, 4]);
   assert.deepEqual(AS.parseList('Glow Salon, 050 123 4567\n0551112222\nCafe Nine 052 111 2222').map((p) => [p.business, p.phone]), [['Glow Salon', '+971501234567'], ['', '+971551112222'], ['Cafe Nine', '+971521112222']]);
   const auto = S({ offer: 'auto' });
   assert.deepEqual([person({ website: false }, auto).offer, person({ website: true }, auto).offer, person({}, auto).offer], ['website', 'ads', 'ads']);
+});
+
+test('only businesses from Instagram, and what it finds only with a recent post', () => {
+  const s = S();
+  const list = AS.parseList('Glow Interiors, @glow.ae, 050 123 4567\nBlue Pools (@blue_pools) 052 111 2222\nhttps://www.instagram.com/oak.joinery/?hl=en, 055 111 2222\nFrom Maps, 056 111 2222, info@maps.ae');
+  assert.deepEqual(list.map((p) => [p.business, p.instagram]), [['Glow Interiors', 'glow.ae'], ['Blue Pools', 'blue_pools'], ['', 'oak.joinery'], ['From Maps', '']]);
+  const own = AS.add({}, {}, list, s, noon());
+  assert.deepEqual([own.added, own.noinsta], [3, 1]);
+  assert.equal(AS.add({}, {}, list, S({ onlyInstagram: false }), noon()).added, 4);
+  const found = (lastPostAt) => ({ phone: '0501234567', instagram: 'glow.ae', source: 'found', lastPostAt });
+  const status = (at) => Object.values(AS.add({}, {}, [found(at)], s, noon()).people)[0].status;
+  assert.deepEqual([0, noon() - 40 * DAY, noon() - 29 * DAY].map(status), ['checking', 'checking', 'queued']);
+  const first = AS.add({}, {}, [found(0)], s, noon());
+  assert.deepEqual([first.added, first.check, AS.next(first.people), AS.nextCheck(first.people).instagram], [0, 1, null, 'glow.ae']);
+  const later = AS.add(first.people, {}, [{ ...found(noon() - DAY), phone: '0559998888' }], s, noon());
+  assert.deepEqual([later.added, Object.keys(later.people).length, AS.next(later.people).phone], [1, 1, '+971501234567'], 'a post seen later gets them in, once');
+  // The rules on who waits already
+  const one = (id, patch) => ({ [id]: { id, status: 'queued', source: 'found', instagram: 'x', out: 0, ...patch } });
+  const all = { ...one('old'), ...one('proven', { lastPostAt: 5 }), ...one('half', { out: 1 }), ...one('maps', { source: 'list', instagram: '' }), ...one('own', { source: 'list' }), ...one('sent', { status: 'done' }), ...one('busy') };
+  assert.deepEqual(Object.values(AS.sortOut(all, s, 'busy')).map((p) => p.status), ['checking', 'queued', 'queued', 'noinsta', 'queued', 'done', 'queued']);
+  assert.equal(AS.sortOut(AS.sortOut(all, s), S({ onlyInstagram: false })).maps.status, 'queued');
+});
+
+test('when their last post was', () => {
+  const now = new Date(2026, 11, 29, 12).getTime();
+  const days = (text) => { const t = AS.postedAt(text, now); return t ? Math.round((now - t) / DAY) : null; };
+  assert.deepEqual(['120+ likes · 3 days ago', 'Instagram · x\n9 likes · 3 weeks ago\nPool', '4 weeks ago', '1 month ago', '5 hours ago — New villa'].map(days), [3, 27, 34, 59, 0], 'the oldest it can be');
+  assert.deepEqual(['12 Dec 2026 — New villa', 'Dec 12, 2026 · New villa', 'x\nDecember 12, 2026'].map(days), [18, 18, 18]);
+  assert.deepEqual(['We started 3 days ago in Dubai', 'Offer until 12 Dec 2026 only', 'Opening · 12 Mar 2027', '1,204 followers'].map(days), [null, null, null, null], 'a date in a caption says nothing');
+  const s = S();
+  const r = (url, text) => ({ url: `https://www.instagram.com/${url}`, title: 't', text });
+  const proof = (engine, ...results) => AS.provenBy(results, 'Glow.ae', engine, s, now) > 0;
+  assert.equal(proof('google', r('glow.ae/p/1/', 'no date')), true, 'Google was asked for recent ones only');
+  assert.equal(proof('bing', r('glow.ae/p/1/', 'no date')), false);
+  assert.equal(proof('bing', r('glow.ae/reel/1/', '2 days ago · x')), true);
+  assert.equal(proof('google', r('glow.ae/p/1/', '3 months ago')), false);
+  assert.equal(proof('google', r('glow.ae/', '2 days ago'), r('other/p/1/', '2 days ago')), false, 'their page is no post, and somebody else is not them');
+  assert.match(decodeURIComponent(AS.checkUrl('glow.ae', 'google', s, now)), /q=site:instagram\.com glow\.ae after:2026-11-29&/);
+  assert.match(decodeURIComponent(AS.checkUrl('glow.ae', 'bing', s, now)), /q=site:instagram\.com glow\.ae&/);
 });
 
 test('what it searches for out of the box', () => {

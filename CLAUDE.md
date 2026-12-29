@@ -2,10 +2,10 @@
 
 RizcoReach is Samil's Dubai agency (websites and Meta ads). Elheen (elheen.com) is the side business, a booking
 system, run as the "booking" campaign. `lead-hunter/` is the Chrome extension that finds leads, `cold-email/` the
-Python cold email system that runs on Samil's Mac, `auto-sender/` a separate Chrome extension that finds
-businesses and messages them on WhatsApp by itself, and `insta-sender/` the same thing on Instagram (three
-messages, or all in one where Instagram allows one, only from the accounts listed in its Settings, never the main
-RizcoReach account).
+Python cold email system that runs on Samil's Mac, `auto-sender/` a separate Chrome extension that finds businesses
+that are active on Instagram, and only those, and messages them on WhatsApp by itself, and `insta-sender/` the same
+thing on Instagram (three messages, or all in one where Instagram allows one, only from the accounts listed in its
+Settings, never the main RizcoReach account).
 
 ## Everything follows Alex Hormozi's principles
 

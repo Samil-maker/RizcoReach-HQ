@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { chats, world, handler } from './world.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-const PARTS = ['sending', 'list', 'confirming', 'covered', 'typing', 'yours', 'trouble', 'finding', 'walls', 'setup'];
+const PARTS = ['sending', 'list', 'confirming', 'covered', 'typing', 'yours', 'trouble', 'finding', 'strict', 'walls', 'setup'];
 const PART = arg('--part');
 if (!PART) {
   const codes = await Promise.all(PARTS.map((p) => new Promise((r) => spawn(process.execPath, [...process.argv.slice(1), '--part', p], { stdio: 'inherit' }).on('close', r))));
@@ -68,7 +68,8 @@ try {
   };
   const ok = (t) => console.log('ok', t);
   const shot = async (name) => SHOTS && (await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }));
-  const add = (list) => page.evaluate((list) => chrome.runtime.sendMessage({ type: 'people:add', list }), list);
+  const add = (list) => page.evaluate((list) => chrome.runtime.sendMessage({ type: 'people:add', list }), list.map((p) => ({ instagram: `ig${p.phone}`, ...p })));
+  const soon = () => sw.evaluate(() => locked(async () => { const s = await load(); s.find.nextAt = 0; await save(s, 'find'); })); // the next search, without the wait
   const start = () => page.evaluate(() => chrome.runtime.sendMessage({ type: 'start' }));
   /** What you do in the WhatsApp window: close the warning, or log in. */
   const closeIt = async () => {
@@ -87,20 +88,23 @@ try {
     world.notOnWhatsapp.add('971501111113');
     world.greets['971501111111'] = 'Thank you for contacting Glow Salon! How can we help you?';
     await page.click('[data-act=toggle]');
-    await waitFor('the three messages', async () => ((await person('971501111111')) || {}).status === 'done', 60000);
+    await waitFor('them to be found', async () => (await person('971501111111')));
+    assert.equal((await person('971501111111')).status, 'checking', 'nobody waits for a message before a recent post is seen');
+    await waitFor('the three messages', async () => (await soon(), (await person('971501111111')).status === 'done'), 60000);
+    assert.match(world.checks[0], /^glow\.ae after:\d{4}-\d\d-\d\d$/);
     assert.match(world.searches[0], /^site:instagram\.com ladies salon Dubai whatsapp 05\d$/);
     const got = texts('971501111111');
     assert.equal(got.length, 3);
     assert.match(got[0], /^Hello, good (morning|afternoon|evening)$/);
     assert.match(got[1], /^It's Samil from RizcoReach\s+Came across Glow Salon on Instagram[\s\S]*ready to book$/);
     assert.match(got[2], /^Let me know if you'd like/);
-    ok('one press on Start finds a business and sends hello, the message and the question');
+    ok('one press on Start finds a business, sees that it still posts, and sends hello, the message and the question');
 
-    await waitFor('the one not on WhatsApp', async () => (await person('971501111113')).status === 'nowhatsapp');
+    await waitFor('the one not on WhatsApp', async () => (await soon(), (await person('971501111113')).status === 'nowhatsapp'));
     assert.equal(await wa().locator('[role=dialog]').count(), 0, 'the pop up is closed');
     assert.deepEqual([(await get('run')).on, (await get('run')).alert], [true, '']);
     ok("a number that isn't on WhatsApp is skipped, its pop up closed, and it goes on");
-    await waitFor('the one you know', async () => (await person('971501111112')).status === 'talked');
+    await waitFor('the one you know', async () => (await soon(), (await person('971501111112')).status === 'talked'));
     assert.equal(chats['971501111112'].length, 1);
     assert.ok(!world.typed.includes('971501111112'), 'nothing is typed, so no draft is left');
     ok('someone you already talk to gets nothing, not even a draft');
@@ -116,9 +120,9 @@ try {
     /* Your own list, the limit, Stop, and taking people off */
     await save({ perDay: 1, find: false });
     await page.click('.box summary');
-    await page.fill('[data-list]', 'First One, 053 333 3330\nSecond One, 053 333 3331\nOffice, 04 333 3332\nSharjah Office, 06 333 3333\nCall Centre, 800 3334\nBoth, 04 333 3335 / 053 333 3335\nFirst Again, 053 333 3330');
+    await page.fill('[data-list]', 'First One, @first.one, 053 333 3330\nSecond One, https://www.instagram.com/second.one/, 053 333 3331\nOffice, @office.one, 04 333 3332\nSharjah Office, @sharjah.one, 06 333 3333\nCall Centre, 800 3334\nBoth, @both.one, 04 333 3335 / 053 333 3335\nFirst Again, @first.one, 053 333 3330\nFrom Google Maps, 053 333 3339');
     await page.click('[data-act=add]');
-    await page.waitForFunction(() => /^3 added, 1 .*here already, 2 left out \(not a UAE mobile\), 1 with no number$/.test(document.querySelector('[data-added]').textContent));
+    await page.waitForFunction(() => /^3 added, 1 .*here already, 2 left out \(not a UAE mobile\), 1 left out \(no Instagram page\), 1 with no number$/.test(document.querySelector('[data-added]').textContent));
     assert.deepEqual(Object.keys(await get('people')).sort(), ['+971533333330', '+971533333331', '+971533333335']);
     await change('971533333335', { phone: '+97143333335' }); // however it got there
     await start();
@@ -247,6 +251,66 @@ try {
     ok('a message that is nowhere to be seen is left for you, never sent again');
   }
 
+  if (PART === 'strict') {
+    /* Only active businesses from Instagram. What 2.1 left waiting is checked too */
+    await save({ find: false, gapMin: 200, gapMax: 200 });
+    const old = { status: 'queued', addedAt: 1, sent: [], instagram: '', firstName: '', offer: 'ads', source: 'found', website: null, out: 0, doubt: false };
+    const at = (n, instagram, patch) => ({ [`+97153444440${n}`]: { ...old, id: `+97153444440${n}`, phone: `+97153444440${n}`, business: instagram, instagram, addedAt: n, ...patch } });
+    await sw.evaluate((people) => chrome.storage.local.set({ people, version: 3 }), { ...at(1, 'stopped.posting'), ...at(2, 'no.posts'), ...at(3, 'no.date'), ...at(4, '', { source: 'list', business: 'From Google Maps' }), ...at(5, '', { source: 'list', business: 'Got The Hello', out: 1, sent: [{ at: 1, text: 'Hello, good morning' }], blocks: ['Hello, good morning', 'the message', 'the question'] }) });
+    chats['971534444405'] = [{ mine: true, text: 'Hello, good morning' }];
+    await sw.evaluate(() => locked(upgrade));
+    const is = async () => Object.values(await get('people')).map((p) => p.status);
+    assert.deepEqual(await is(), ['checking', 'checking', 'checking', 'noinsta', 'queued'], 'who got the hello still gets the rest');
+    Object.assign(world.last, { 'stopped.posting': '2 months ago', 'no.posts': null, 'no.date': '' });
+    await start();
+    await waitFor('the checks', async () => (await soon(), !(await is()).includes('checking')), 60000);
+    assert.deepEqual((await is()).slice(0, 4), ['quiet', 'quiet', 'queued', 'noinsta'], 'Google leaves out older posts, so one without a date is recent');
+    await page.click('[data-act=toggle]');
+    await waitFor('it to be off', async () => !(await get('run')).on && !(await get('run')).job);
+    assert.ok(!world.opened.some((o) => /440[124]$/.test(o.phone)));
+    ok('who stopped posting, or has no Instagram page, gets nothing. That goes for everyone waiting from before too');
+
+    await page.click('.chips >> text=Skipped');
+    await page.click('.people li:has-text("no.posts") summary');
+    await shot('skipped');
+    await page.click('text=Message them anyway');
+    await waitFor('it', async () => (await person('971534444402')).status === 'queued');
+    await save({ onlyInstagram: false });
+    assert.equal((await person('971534444404')).status, 'queued');
+    assert.equal((await person('971534444402')).status, 'queued', 'your word stays');
+    await save({ onlyInstagram: true });
+    assert.equal((await person('971534444404')).status, 'noinsta');
+    ok('you can overrule both');
+
+    /* Bing shows dates and can't leave out older posts. One that finds nothing at all is not proof of anything */
+    await page.evaluate(() => chrome.runtime.sendMessage({ type: 'people:remove', ids: ['+971534444402', '+971534444403', '+971534444405'] }));
+    await sw.evaluate((people) => locked(async () => { const s = await load(); Object.assign(s.people, people); s.find.blocked = { google: 'x' }; await save(s, 'people', 'find'); }), { ...at(6, 'dated.one', { status: 'checking' }), ...at(7, 'undated.one', { status: 'checking' }) });
+    const date = (days) => new Date(Date.now() - days * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    Object.assign(world.last, { 'dated.one': date(5), 'undated.one': '' });
+    world.bingNone = true;
+    await patchRun({ nextAt: Date.now() + 600000 });
+    await start();
+    await waitFor('Bing to be left alone', async () => (await soon(), /Bing says it finds nothing, 3 times/.test((await get('find')).alert)));
+    assert.equal((await person('971534444406')).status, 'checking');
+    world.bingNone = false;
+    await page.click('[data-act=find-resume]');
+    await sw.evaluate(() => locked(async () => { const s = await load(); s.find.blocked = { google: 'x' }; await save(s, 'find'); }));
+    await waitFor('both', async () => (await soon(), !(await is()).includes('checking')));
+    assert.deepEqual([(await person('971534444406')).status, (await person('971534444407')).status], ['queued', 'quiet']);
+    ok('on Bing only a post with a recent date counts, and a Bing that finds nothing decides nothing');
+
+    /* Meta's API answers first. When it doesn't, Google does */
+    await sw.evaluate((people) => locked(async () => { const s = await load(); Object.assign(s.people, people); Object.assign(s.settings, { igToken: 'good-token', igAccountId: '1784', offer: 'auto' }); s.find.blocked = {}; s.find.nextAt = 0; await save(s, 'people', 'find', 'settings'); }), { ...at(8, 'glow.ae', { status: 'checking' }), ...at(9, 'quiet.cafe', { status: 'checking' }) });
+    const asked = world.checks.length;
+    await waitFor('Meta', async () => !(await is()).includes('checking'));
+    assert.deepEqual([(await person('971534444408')).status, (await person('971534444408')).offer, (await person('971534444409')).status], ['queued', 'website', 'quiet']);
+    assert.equal(world.checks.length, asked, 'no search needed');
+    await sw.evaluate((people) => locked(async () => { const s = await load(); Object.assign(s.people, people); s.settings.igToken = 'ended'; s.find.nextAt = 0; await save(s, 'people', 'settings', 'find'); }), at(0, 'late.one', { status: 'checking' }));
+    await waitFor('Google instead', async () => (await soon(), (await person('971534444400')).status === 'queued'));
+    assert.match((await get('find')).igAlert, /^Meta's check is off, so it looks for recent posts on Google\. Invalid OAuth/);
+    ok("Meta's API checks who is waiting, and when it ends Google takes over: nobody gets in unchecked");
+  }
+
   if (PART === 'walls') {
     await save({ find: false });
     world.loggedOut = true;
@@ -270,7 +334,7 @@ try {
     assert.equal((await get('run')).on, true);
     ok('when Google asks for a captcha, Bing takes over');
     world.bingWall = true;
-    await sw.evaluate(() => locked(async () => { const s = await load(); s.find.nextAt = 0; await save(s, 'find'); }));
+    await soon();
     await waitFor('both walls', async () => /Finding is paused/.test((await get('find')).alert));
     const searches = world.searches.length;
     await waitFor('sending to go on', async () => (await person('971544444441')).out);
@@ -279,7 +343,7 @@ try {
     world.trades = true;
     await save({ gapMin: 200, gapMax: 200 }); // the next wait leaves room for a search
     await page.click('[data-act=find-resume]');
-    await waitFor('Google again', async () => world.searches.length > searches && !(await get('find')).alert);
+    await waitFor('Google again', async () => (await soon(), world.searches.length > searches && !(await get('find')).alert));
     assert.ok(!world.searches.at(-1).startsWith('bing '));
     ok('with both asking it pauses finding only, until you press Search again');
   }
@@ -294,12 +358,15 @@ try {
     assert.match(world.searches[0], /^site:instagram\.com interior design company Dubai whatsapp 050$/);
     const people = Object.values(await get('people'));
     assert.deepEqual(people.map((p) => [p.instagram, p.business]).sort(), [['blue.pools', 'Blue Pools'], ['green.gardens.ae', ''], ['stone.house', 'Stone House']], 'a page, a post and a reel. No property ad, nobody private');
-    await page.waitForFunction(() => /3 seen, 3 with a mobile, 3 added/.test(document.querySelector('[data-find-log]').textContent));
+    await page.waitForFunction(() => /3 seen, 3 with a mobile, 1 added, 2 to check/.test(document.querySelector('[data-find-log]').textContent));
     await page.waitForFunction(() => /^Next search in \d+ seconds?$|^Sending first|^Searching/.test(document.querySelector('[data-find-now]').textContent));
-    assert.match(await page.textContent('[data-find-sum]'), /^Today: \d+ of 500 searches, 3 businesses seen, 3 with a mobile, 3 added$/);
+    assert.match(await page.textContent('[data-find-sum]'), /^Today: \d+ of 500 searches, 3 businesses seen, 3 with a mobile, 1 added$/);
+    assert.deepEqual(people.filter((p) => p.status === 'queued').map((p) => p.instagram), ['green.gardens.ae'], 'the search showed a post of theirs of 3 weeks ago');
     ok('from an empty list, the built-in keywords bring home improvement businesses, and you see it happen');
     const again = async () => sw.evaluate(() => locked(async () => { const s = await load(); s.find.nextAt = 0; s.run.nextAt = Date.now() + 600000; await save(s, 'find', 'run'); }));
-    await waitFor('a second search', async () => (await again(), (await get('find')).log.length > 1));
+    await waitFor('a second search', async () => (await again(), world.searches.length > 1));
+    assert.deepEqual(world.checks.map((c) => c.split(' ')[0]).sort(), ['blue.pools', 'stone.house']);
+    await page.waitForFunction(() => /Did @blue\.pools post lately\?\s*Yes, added/.test(document.querySelector('[data-find-log]').textContent));
     assert.notEqual(world.searches[1], world.searches[0]);
     await shot('finding');
     /* A page it doesn't know */
@@ -321,13 +388,13 @@ try {
     await sw.evaluate(async (people) => {
       await chrome.storage.local.clear();
       await chrome.storage.local.set({ people, seen: {}, run: { on: true, sent: {} }, settings: { perDay: 20, from: '09:00', to: '18:00', followUps: 1, offer: 'auto', messages: {} } });
-    }, { ...at('971533333371'), ...at('97143333372'), ...at('971533333373', { status: 'check', sent: [{ at: 1, key: 'first', text: 'x' }] }) });
+    }, { ...at('971533333371', { instagram: 'my.own' }), ...at('971533333375'), ...at('97143333372'), ...at('971533333374', { instagram: 'found.before', source: 'found' }), ...at('971533333373', { status: 'check', sent: [{ at: 1, key: 'first', text: 'x' }] }) });
     await sw.evaluate(() => locked(upgrade)); // what it does when the new version starts
     const store = get;
     const until = waitFor;
     const say = (msg) => page.evaluate((msg) => chrome.runtime.sendMessage(msg), msg);
-    await until('the new version', async () => (await store('version')) === 3);
-    assert.deepEqual(Object.values(await store('people')).map((p) => p.status).sort(), ['done', 'landline', 'queued']);
+    await until('the new version', async () => (await store('version')) === 4);
+    assert.deepEqual(Object.values(await store('people')).map((p) => p.status).sort(), ['checking', 'done', 'landline', 'noinsta', 'queued']);
     assert.deepEqual([(await store('settings')).perDay, (await store('settings')).from, (await store('run')).on], [100, undefined, false]);
     ok('your list from version 1 comes along, with the office numbers and old limits taken out');
 

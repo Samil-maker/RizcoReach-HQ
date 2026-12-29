@@ -41,7 +41,7 @@
         <p class="empty" data-empty hidden></p>
         <details class="box">
           <summary>Add your own list</summary>
-          <p>Paste one business a line, like <b>Glow Salon, 050 123 4567</b>, or choose a CSV file. Only UAE mobiles go in (05), and nobody who was messaged before.</p>
+          <p>Paste one business a line, like <b>Glow Interiors, @glow.ae, 050 123 4567</b>, or choose a CSV file. Only UAE mobiles (05) with an Instagram page go in, and nobody who was messaged before.</p>
           <textarea rows="4" data-list aria-label="Businesses to add"></textarea>
           <div class="row">
             <button class="btn" data-act="add">Add them</button>
@@ -89,12 +89,13 @@
         </fieldset>
 
         <fieldset>
-          <legend>Only active Instagram pages</legend>
-          <p>With Meta's own Instagram API, only active pages are messaged and more numbers are found, in their bios.</p>
+          <legend>Only active businesses from Instagram</legend>
+          <p>Everyone it finds comes from Instagram, and gets a message only after a recent post of theirs was seen. Meta's own Instagram API is the exact way to check that, and it finds more numbers, in their bios. Without it, it looks for their latest posts on Google.</p>
+          <label class="check"><input type="checkbox" name="onlyInstagram" /> Only businesses with an Instagram page <small>For the lists you add yourself.</small></label>
           <p data-ig-state role="status"></p>
           <div class="grid">
             <label>Posted in the last <small>days</small><input name="activeDays" type="number" min="1" max="365" /></label>
-            <label>At least this many posts<input name="minPosts" type="number" min="0" max="10000" /></label>
+            <label>At least this many posts <small>when it can be seen</small><input name="minPosts" type="number" min="0" max="10000" /></label>
           </div>
           <details class="box" data-ig-box>
           <summary>Connect (once)</summary>
