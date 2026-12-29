@@ -21,6 +21,7 @@
       <div class="state"><i data-dot></i><div><strong data-state></strong><span data-note></span></div></div>
       <button class="btn main" data-act="toggle"></button>
     </section>
+    <div class="alert" data-tip hidden role="status"><span></span><button class="btn" data-act="tip">OK</button></div>
     <div class="alert" data-find-alert hidden role="alert"><span></span><button class="btn" data-act="find-resume">Search again</button></div>
 
     <main>
@@ -45,7 +46,7 @@
         <p class="empty" data-empty hidden></p>
         <details class="box">
           <summary>Add your own list</summary>
-          <p>Paste one business a line, like <b>Glow Interiors, @glow.ae</b> or a link to their page, or choose a CSV file. Nobody who was messaged before goes in. They are messaged from this account only.</p>
+          <p>Paste one business a line, like <b>Glow Interiors, @glow.ae</b> or a link to their page, or choose a CSV file. Nobody who was messaged before goes in. They are messaged from this account only, so paste a list in one Chrome profile, not in all.</p>
           <textarea rows="4" data-list aria-label="Businesses to add"></textarea>
           <div class="row">
             <button class="btn" data-act="add">Add them</button>
@@ -58,7 +59,7 @@
 
       <section id="v-messages" role="tabpanel" aria-labelledby="t-messages" hidden>
         <div class="bar"><div class="chips" role="group" aria-label="Offer" data-offers></div></div>
-        <p>One message each: Instagram lets you send a stranger only one until they accept. What they answer is yours: nothing is sent after it.</p>
+        <p>Three messages, a few seconds apart. In a chat where Instagram allows only one until they accept, all three go in that one. What they answer is yours: nothing is sent after these.</p>
         <p class="hint">Filled in for each business: <code>{daytime}</code> (morning, afternoon or evening) <code>{business}</code> <code>{opener}</code> (a true first line about them) <code>{booking_link}</code></p>
         <div class="messages" data-messages></div>
         <p class="empty" data-results></p>
@@ -70,11 +71,22 @@
           <p>The Instagram accounts you send from, one a line, without your main one. Nothing is ever sent from an account that isn't here. Use a Chrome profile for each account and paste the same list in all of them: they then share the businesses out, so nobody hears from two of you.</p>
           <label>Accounts<textarea name="accounts" rows="4" placeholder="@your.second.account"></textarea></label>
           <p class="fine" data-me role="status"></p>
+          <details class="box">
+            <summary>Send from two or three accounts at the same time</summary>
+            <ol>
+              <li>In Chrome press your picture, top right, then Add. That opens a new Chrome window, a profile of its own.</li>
+              <li>In that window log in to your next account on instagram.com.</li>
+              <li>Open chrome://extensions there, turn on Developer mode, press Load unpacked and choose the same folder.</li>
+              <li>Paste the same accounts here in Settings, save, send a test, and press Start in every window. They run side by side.</li>
+              <li>Is this account new on the list? Press Download list in the other windows and paste those lists here under Add your own list, then press Never message these.</li>
+              <li>Keep the Instagram windows next to each other, not on top of each other: Chrome slows down a window it can't show.</li>
+            </ol>
+          </details>
         </fieldset>
 
         <fieldset>
           <legend>Try it on yourself first</legend>
-          <p>Sends the message to another Instagram account of yours, or a friend, so you see exactly what a business gets.</p>
+          <p>Sends the messages to another Instagram account of yours, or a friend, so you see exactly what a business gets.</p>
           <div class="row"><input data-test-handle placeholder="@name" aria-label="Instagram name to send a test to" autocapitalize="off" /><button type="button" class="btn" data-act="test">Send a test</button><span data-test role="status"></span></div>
         </fieldset>
 
@@ -84,6 +96,7 @@
             <label>Businesses a day <small>from this account, 50 at most</small><input name="perDay" type="number" min="1" max="50" /></label>
             <label>Shortest wait <small>minutes</small><input name="gapMin" type="number" min="1" max="240" /></label>
             <label>Longest wait <small>minutes</small><input name="gapMax" type="number" min="1" max="240" /></label>
+            <label>Send it as<select name="blocks"><option value="three">Three messages</option><option value="one">All in one message</option></select></label>
             <label>What to offer<select name="offer"><option value="ads">Meta ads</option><option value="website">Website</option><option value="auto">Website if they have none, else Meta ads</option></select></label>
           </div>
           <div class="days" role="group" aria-label="Days to send" data-days></div>

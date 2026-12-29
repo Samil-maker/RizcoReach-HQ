@@ -11,10 +11,10 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { chats, world, handler } from './world.mjs';
+import { account, chats, world, handler } from './world.mjs';
 
 const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : null);
-const PARTS = ['sending', 'accounts', 'ways', 'skips', 'after', 'refused', 'limits', 'yours', 'finding', 'setup'];
+const PARTS = ['sending', 'opens', 'oneonly', 'accounts', 'together', 'ways', 'skips', 'after', 'refused', 'limits', 'yours', 'finding', 'setup'];
 const PART = arg('--part');
 if (!PART) {
   const codes = await Promise.all(PARTS.map((p) => new Promise((r) => spawn(process.execPath, [...process.argv.slice(1), '--part', p], { stdio: 'inherit' }).on('close', r))));
@@ -32,18 +32,23 @@ const EXT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = arg('--shots');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'is-e2e-'));
 execSync(`openssl req -x509 -newkey rsa:2048 -nodes -keyout ${tmp}/key.pem -out ${tmp}/cert.pem -days 2 -subj "/CN=localhost" 2>/dev/null`);
-const server = https.createServer({ key: fs.readFileSync(`${tmp}/key.pem`), cert: fs.readFileSync(`${tmp}/cert.pem`) }, handler);
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const PORT = server.address().port;
-const ctx = await pw.chromium.launchPersistentContext(path.join(tmp, 'profile'), {
-  channel: 'chromium',
-  headless: true,
-  viewport: { width: 1280, height: 900 },
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, `--host-resolver-rules=MAP * 127.0.0.1:${PORT}`, '--ignore-certificate-errors', '--no-proxy-server'],
-});
+const open = [];
+/** A Chrome profile with the extension in it. `me`: the account logged in there, when there are two. */
+async function openChrome(profile, me) {
+  const server = https.createServer({ key: fs.readFileSync(`${tmp}/key.pem`), cert: fs.readFileSync(`${tmp}/cert.pem`) }, (q, r) => (me ? account.run(me, handler, q, r) : handler(q, r)));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const ctx = await pw.chromium.launchPersistentContext(path.join(tmp, profile), {
+    channel: 'chromium',
+    headless: true,
+    viewport: { width: 1280, height: 900 },
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, `--host-resolver-rules=MAP * 127.0.0.1:${server.address().port}`, '--ignore-certificate-errors', '--no-proxy-server'],
+  });
+  open.push([ctx, server]);
+  return ctx;
+}
+const ctx = await openChrome('profile');
 const done = async (code) => {
-  await ctx.close().catch(() => {});
-  server.close();
+  for (const [c, server] of open) await c.close().catch(() => {}), server.close();
   fs.rmSync(tmp, { recursive: true, force: true });
   process.exit(code);
 };
@@ -86,9 +91,11 @@ try {
     await add('glow.interiors', 'next.villa');
     await page.click('[data-act=toggle]');
     await waitFor('the message', async () => ((await person('glow.interiors')) || {}).status === 'done');
-    const [t, ...more] = texts('glow.interiors');
-    assert.equal(more.length, 0, 'one message, as Instagram allows');
-    assert.match(t, /^Hello, good (morning|afternoon|evening)\. It's Samil from RizcoReach\s+Came across Glow Interiors and had[\s\S]*won't message again$/);
+    const got = texts('glow.interiors');
+    assert.equal(got.length, 3, 'three separate messages');
+    assert.match(got[0], /^Hello, good (morning|afternoon|evening)$/);
+    assert.match(got[1], /^It's Samil from RizcoReach\s+Came across Glow Interiors and had[\s\S]*ready to book$/);
+    assert.match(got[2], /^Let me know[\s\S]*won't message again$/);
     assert.equal(await ig().locator('#ask').count(), 0, 'the pop up about notifications is answered with Not Now');
     let run = await get('run');
     assert.equal(run.sent[await sw.evaluate(() => today())], 1);
@@ -96,7 +103,7 @@ try {
     assert.equal(run.me, 'second.account');
     await new Promise((r) => setTimeout(r, 3000));
     assert.deepEqual(world.opened, ['glow.interiors'], 'nobody else is opened before the wait is over');
-    ok('one press on Start opens their page, their chat, and sends the one message');
+    ok('one press on Start opens their page, their chat, and sends the three messages');
     await page.click('.people li:has-text("Glow Interiors") summary');
     await page.click('text=They replied');
     await page.waitForFunction(() => /Replied\s*1 100%, 0 calls/.test(document.querySelector('[data-counts]').textContent));
@@ -105,9 +112,14 @@ try {
     await shot('people');
     ok('you mark who replied and who booked, and see the rate');
 
+  }
+
+  if (PART === 'opens') {
     world.opens = 'spa';
+    await add('next.villa');
+    await start();
     await status('next.villa', 'done');
-    assert.equal(texts('next.villa').length, 1);
+    assert.equal(texts('next.villa').length, 3);
     await waitFor('the end', async () => /Finished/.test((await get('run')).note));
     ok('also when the chat opens without a new page, and it switches off when the list is finished');
 
@@ -119,8 +131,32 @@ try {
     assert.equal(texts('pop.up').length, 0);
     await save({ perDay: 50 });
     await status('pop.up', 'done');
-    assert.equal(texts('pop.up').length, 1);
+    assert.equal(texts('pop.up').length, 3);
     ok('the daily limit holds, and a chat that opens on top of their page works too');
+  }
+
+  if (PART === 'oneonly') {
+    /* Where Instagram lets a stranger send one message until they accept */
+    world.allows = 'before';
+    await add('says.so', 'locks.up', 'next.one');
+    await start();
+    await status('says.so', 'done');
+    assert.equal(texts('says.so').length, 1);
+    assert.match(texts('says.so')[0], /^Hello, good \w+\s+It's Samil[\s\S]*Came across Says So[\s\S]*won't message again$/);
+    assert.equal((await get('settings')).blocks, 'three');
+    ok('when Instagram says so before the first, all three go in that one');
+    world.allows = 'after';
+    await status('locks.up', 'half');
+    assert.equal(texts('locks.up').length, 1);
+    assert.equal((await get('settings')).blocks, 'one');
+    await page.waitForFunction(() => /only the first message to Locks Up/.test(document.querySelector('[data-tip]').innerText));
+    await shot('one-only');
+    await status('next.one', 'done');
+    assert.equal(texts('next.one').length, 1);
+    assert.match(texts('next.one')[0], /^Hello[\s\S]*Came across Next One[\s\S]*won't message again$/);
+    await page.click('[data-act=tip]');
+    await page.waitForFunction(() => document.querySelector('[data-tip]').hidden);
+    ok('when it finds out after the first, everyone after that gets all of it in one, and you are told');
   }
 
   if (PART === 'accounts') {
@@ -156,9 +192,37 @@ try {
     Object.assign(world, { me: 'third.account', noMenu: true });
     await page.click('[data-act=test]');
     await page.waitForFunction(() => /^Sent\./.test(document.querySelector('[data-test]').textContent), null, { timeout: 40000 });
-    assert.equal(texts('a.friend').length, 1);
+    assert.equal(texts('a.friend').length, 3);
     await page.waitForFunction(() => document.querySelector('[data-steps]').hidden); // accounts and test done
     ok('a test goes out only from an account on the list');
+  }
+
+  if (PART === 'together') {
+    /* Two Chrome profiles open at once, each with its own account and the same list of accounts, both finding and sending */
+    const accounts = ['second.account', 'third.account'];
+    const ctx2 = await openChrome('profile2', 'third.account');
+    const sw2 = ctx2.serviceWorkers()[0] || (await ctx2.waitForEvent('serviceworker'));
+    const page2 = await ctx2.newPage();
+    await page2.goto(`chrome-extension://${new URL(sw2.url()).host}/dashboard/dashboard.html`);
+    const names = ['blue.pools', 'green.gardens.ae', 'stone.house', 'oak.joinery'];
+    const both = [[page, sw], [page2, sw2]];
+    await Promise.all(both.map(async ([p]) => {
+      await p.evaluate((patch) => chrome.runtime.sendMessage({ type: 'settings:save', patch }), { accounts, find: true, gapMin: 0, gapMax: 0, days: [0, 1, 2, 3, 4, 5, 6] });
+      await p.evaluate(() => chrome.runtime.sendMessage({ type: 'start' }));
+    }));
+    await waitFor('everyone to have all three', async () => {
+      await sw2.evaluate(() => void tick());
+      return names.every((n) => texts(n).length >= 3);
+    }, 90000);
+    const by = accounts.map((a) => world.sent.filter((m) => m.by === a));
+    assert.ok(by.every((l) => l.length), 'both send');
+    assert.ok(by[0][0].at < by[1].at(-1).at && by[1][0].at < by[0].at(-1).at, 'at the same time');
+    for (const n of names) {
+      assert.equal(texts(n).length, 3);
+      assert.equal(new Set(world.sent.filter((m) => m.to === n).map((m) => m.by)).size, 1, `${n} heard from two`);
+    }
+    assert.deepEqual([...world.opened].sort(), [...names].sort(), 'and nobody is even opened by both');
+    ok(`two accounts in two Chrome profiles send at the same time, ${by[0].length / 3} and ${by[1].length / 3} businesses, nobody twice`);
   }
 
   if (PART === 'ways') {
@@ -168,7 +232,7 @@ try {
     await add('no.button');
     await start();
     await status('no.button', 'done', 60000);
-    assert.equal(texts('no.button').length, 1);
+    assert.equal(texts('no.button').length, 3);
     ok("without a Message button, Meta's own chat link is used. Without paste, the text still goes in");
     world.noPaste = false;
     world.wrongChat = true;
@@ -203,7 +267,7 @@ try {
     await status('quiet.page', 'quiet');
     await status('small.page', 'quiet');
     await status('busy.page', 'done');
-    assert.deepEqual([texts('quiet.page').length, texts('small.page').length, texts('busy.page').length], [0, 0, 1]);
+    assert.deepEqual([texts('quiet.page').length, texts('small.page').length, texts('busy.page').length], [0, 0, 3]);
     ok('a found page that stopped posting, or has few posts, gets nothing');
     await say({ type: 'people:skip', list: [{ instagram: 'Glow.ae' }] });
     assert.equal((await add('glow.ae', 'busy.page')).known, 2);
@@ -215,12 +279,13 @@ try {
     world.shows = 'nothing';
     await add('no.sign');
     await start();
-    await waitFor('the message', async () => texts('no.sign').length === 1);
+    await waitFor('the first', async () => texts('no.sign').length === 1);
     await waitFor('it to look again', async () => ((await get('run')).job || {}).doubt, 60000);
     world.shows = '';
     await status('no.sign', 'done');
-    assert.equal(texts('no.sign').length, 1);
-    ok('with no sign of it, the chat is opened again and the message found there. It is never sent twice');
+    assert.equal(texts('no.sign').length, 3);
+    assert.equal(new Set(texts('no.sign')).size, 3);
+    ok('with no sign of it, the chat is opened again and the message found there. The rest follows and nothing goes twice');
   }
 
   if (PART === 'refused') {
@@ -271,8 +336,19 @@ try {
     await waitFor('it to step back', async () => (await get('run')).pauseUntil > Date.now());
     assert.equal(texts('step.back').length, 0);
     await status('step.back', 'done');
-    assert.equal(texts('step.back').length, 1);
+    assert.equal(texts('step.back').length, 3);
     ok('it steps back when you use the window, and goes on later');
+    await add('half.way');
+    await start();
+    await now();
+    await waitFor('the hello', async () => texts('half.way').length === 1);
+    await ig().mouse.click(500, 500);
+    await waitFor('it to step back', async () => (await get('run')).pauseUntil > Date.now());
+    assert.ok(texts('half.way').length < 3);
+    await status('half.way', 'done');
+    assert.equal(new Set(texts('half.way')).size, 3);
+    assert.equal(texts('half.way').length, 3);
+    ok('halfway too: then only what was left goes out');
     await add('one.more', 'two.more');
     await start();
     await waitFor('the page', async () => (await now(), ((await get('run')).job || {}).phase === 'opening'));
@@ -327,12 +403,12 @@ try {
   if (PART === 'setup') {
     await page.click('[data-tab=messages]');
     await shot('messages');
-    const own = async () => (await get('settings')).messages.ads;
-    await page.fill('[data-messages] textarea', 'Hello {nmae}');
+    const own = async () => ((await get('settings')).messages.ads || {}).main;
+    await page.fill('[data-messages] article:nth-child(2) textarea', 'Hello {nmae}');
     await page.click('h1');
     await page.waitForSelector('.problem:text("nmae")');
     assert.ok(!(await own()));
-    await page.fill('[data-messages] textarea', 'We help {business}');
+    await page.fill('[data-messages] article:nth-child(2) textarea', 'We help {business}');
     await page.click('h1');
     await waitFor('your wording', async () => (await own()) === 'We help {business}');
     await page.click('text=Back to the original >> visible=true');

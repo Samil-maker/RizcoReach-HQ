@@ -15,7 +15,7 @@ const FILTERS = {
   queue: ['Waiting', (p) => p.status === 'queued'],
   sent: ['Sent', (p) => p.status === 'done'],
   replied: ['Replied', (p) => !!p.reply],
-  look: ['To look at', (p) => p.status === 'check'],
+  look: ['To look at', (p) => ['check', 'half'].includes(p.status)],
   skipped: ['Skipped', (p) => ['talked', 'closed', 'quiet', 'stopped'].includes(p.status)],
 };
 const when = (t) => new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -35,6 +35,8 @@ function renderRun() {
   $('[data-find-alert] span').textContent = find.alert || '';
   $('[data-find-alert]').hidden = !find.alert;
   $('[data-test]').textContent = run.test || '';
+  $('[data-tip] span').textContent = run.tip || '';
+  $('[data-tip]').hidden = !run.tip;
   $('[data-ig-state]').textContent = find.igAlert || (settings.igToken ? `Connected${settings.igUser ? ` as @${settings.igUser}` : ''}${settings.igUntil ? ` until ${when(settings.igUntil).split(',')[0]}` : ". You don't have to do this again"}` : 'Not connected');
 }
 
@@ -131,8 +133,8 @@ function renderPeople() {
 const last = (p) => (p.sent.length ? p.sent[p.sent.length - 1].at : p.addedAt);
 
 function row(p) {
-  const status = { replied: 'Replied', booked: 'Call booked' }[p.reply] || AS.STATUS[p.status];
-  const tone = p.status === 'check' ? ' you' : p.reply ? ' good' : '';
+  const status = { replied: 'Replied', booked: 'Call booked' }[p.reply] || (p.status === 'queued' && p.out ? `${p.out} of ${(p.blocks || AS.PARTS).length} sent` : AS.STATUS[p.status]);
+  const tone = ['check', 'half'].includes(p.status) ? ' you' : p.reply ? ' good' : '';
   const d = el(
     'details',
     { open: S.open.has(p.id) },
@@ -162,7 +164,7 @@ function more(p) {
     { className: 'more' },
     p.error ? el('p', { textContent: p.error }) : '',
     ...p.sent.map((m) => el('div', { className: 'bubble' }, m.text, el('small', { textContent: when(m.at) }))),
-    p.status === 'queued' ? el('div', { className: 'bubble next' }, p.text || AS.messageFor(p, S.settings)) : '',
+    ...(p.status === 'queued' ? (p.blocks || AS.messagesFor(p, S.settings)).slice(p.out || 0).map((t) => el('div', { className: 'bubble next' }, t)) : []),
     el(
       'div',
       { className: 'row' },
@@ -187,27 +189,33 @@ function renderMessages() {
     }),
   );
   const offer = S.offer;
-  const box = el('textarea', { value: AS.template(S.settings, offer) });
-  box.setAttribute('aria-label', 'The message');
-  const problem = el('span', { className: 'problem' });
-  const reset = el('button', { type: 'button', className: 'btn quiet', textContent: 'Back to the original' });
-  const write = (text) => {
-    const messages = { ...S.settings.messages, [offer]: text === AS.OFFERS[offer].message ? '' : text };
-    S.settings.messages = messages;
-    reset.hidden = !messages[offer];
-    return send({ type: 'settings:save', patch: { messages } });
-  };
-  reset.hidden = !S.settings.messages[offer];
-  reset.onclick = () => ((box.value = AS.OFFERS[offer].message), (problem.textContent = ''), write(box.value));
-  box.onchange = async () => {
-    problem.textContent = AS.messageProblem(box.value);
-    if (problem.textContent) return (problem.textContent += '. Not saved');
-    await write(box.value);
-    problem.replaceChildren(el('small', { textContent: 'Saved' }));
-  };
   const r = AS.results(Object.values(S.people).filter((p) => p.offer === offer));
   $('[data-results]').textContent = r.sent ? `${AS.OFFERS[offer].label}: ${r.sent} sent, ${r.replied} replied (${r.rate}%), ${r.booked} booked a call. Mark who replied under People, and you see which message works best.` : '';
-  $('[data-messages]').replaceChildren(el('article', {}, el('h2', {}, 'The message', reset), box, problem));
+  $('[data-messages]').replaceChildren(
+    ...Object.entries(AS.PART_LABELS).map(([key, label]) => {
+      const box = el('textarea', { value: AS.template(S.settings, offer, key) });
+      box.setAttribute('aria-label', label);
+      const problem = el('span', { className: 'problem' });
+      const reset = el('button', { type: 'button', className: 'btn quiet', textContent: 'Back to the original' });
+      const write = (text) => {
+        const messages = structuredClone(S.settings.messages);
+        messages[offer] = { ...messages[offer], [key]: text === AS.OFFERS[offer].messages[key] ? '' : text };
+        S.settings.messages = messages;
+        reset.hidden = !messages[offer][key];
+        return send({ type: 'settings:save', patch: { messages } });
+      };
+      reset.hidden = !((S.settings.messages[offer] || {})[key] || '');
+      reset.onclick = () => ((box.value = AS.OFFERS[offer].messages[key]), (problem.textContent = ''), write(box.value));
+      box.onchange = async () => {
+        const others = AS.PARTS.filter((k) => k !== key).map((k) => AS.template(S.settings, offer, k)).join('');
+        problem.textContent = AS.messageProblem(box.value, others);
+        if (problem.textContent) return (problem.textContent += '. Not saved');
+        await write(box.value);
+        problem.replaceChildren(el('small', { textContent: 'Saved' }));
+      };
+      return el('article', {}, el('h2', {}, label, reset), box, problem);
+    }),
+  );
 }
 
 /* ----------------------------------------------------------- settings */
@@ -249,6 +257,7 @@ async function addList(text) {
 const remove = (ids) => send({ type: 'people:remove', ids });
 const ACTIONS = {
   toggle: () => send({ type: S.run.on ? 'stop' : 'start' }),
+  tip: () => send({ type: 'tip:ok' }),
   'find-resume': () => send({ type: 'find:resume' }),
   log: () => ((S.allLog = !S.allLog), renderLog()),
   add: () => addList($('[data-list]').value),

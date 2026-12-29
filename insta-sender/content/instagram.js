@@ -1,5 +1,5 @@
 /* Insta Sender on Instagram. The worker opens a business's page; this presses Message there, makes sure the chat that
-   opens is theirs, types the message, presses Send and looks if it went. It works only on the page the worker opened
+   opens is theirs, types each message, presses Send and looks if it went. It works only on the page the worker opened
    for that one message, and only from an account on your list in Settings. All it reads there is what decides if they get a
    message: how many posts they have and when the last ones were. It follows nobody, likes nothing and saves nothing.
    Everything that depends on how Instagram's page is built is in PAGE and SAYS below. */
@@ -24,11 +24,15 @@
     gone: /sorry, this page isn.t available|(profile|page|user) (isn.t|not) (available|found)/i,
     cant: /can.t (receive your message|message this account)|not everyone can message|you can.t (message|reply)|don.t allow new message requests|can.t be messaged/i,
     failed: /failed to send|couldn.t (be )?(send|sent)|not delivered|wasn.t (sent|delivered)|message not sent|unable to send/i,
+    oneOnly: /(only|just) send (one|1|a single) message|send (one|1) message (in|until|before)/i, // said before the first
+    locked: /send more messages (after|once|when)|can.t send (any )?more messages/i, // said after it
     notNow: /^(not now|ليس الآن)$/i,
   };
   const CLOCK = /\d{1,2}:\d{2}/; // a chat with messages in it shows when they were sent
   const NO_BUTTON = 15000; // a page that has shown no Message button by now has none
-  const WATCH = 7000; // Instagram empties the box first and says a moment later that a message didn't go
+  const NEXT_BOX = 10000; // for the box to be there again after a message. Gone: Instagram takes no more until they accept
+  const BETWEEN = 4000; // between two of the three messages, so they arrive in order
+  const WATCH = 7000; // after the last one: Instagram empties the box first and says a moment later that a message didn't go
 
   const ask = (msg) =>
     new Promise((resolve) => {
@@ -186,16 +190,17 @@
     }, 45000);
   }
 
-  /** Does the job and says how it ended. `safe`: Send was not pressed. */
+  /** Does the job and says how it ended. `safe`: Send was not pressed for the message it was at. */
   async function work(job) {
     const safe = !job.doubt;
+    let { blocks, at } = job;
     await until(() => me() || trouble() || yours, job.sure ? 5000 : 20000);
     const wrong = !trouble() && !yours && (me() || !job.sure) && wrongAccount(job.accounts); // sure: the worker has just seen who it is
     if (wrong) return { kind: 'stop', stop: wrong, safe };
     const opened = (await openChat(job)) || { none: true };
     if (opened.stop) return { kind: 'stop', stop: opened.stop, safe };
     if (opened.yours) return { kind: 'busy', safe };
-    if (opened.closed) return { kind: job.doubt ? 'unsure' : 'closed', safe };
+    if (opened.closed) return { kind: job.doubt ? 'unsure' : at ? 'half' : 'closed', safe };
     if (opened.quiet) return { kind: 'quiet', safe };
     if (opened.none) return { kind: 'part', safe };
     const { panel } = opened;
@@ -206,31 +211,46 @@
     await sleep(1000);
     if (yours) return { kind: 'busy', safe };
     if (job.doubt) {
-      if (AS.has(said(panel), job.text) && !SAYS.failed.test(said(panel))) return { kind: 'sent' };
-      if (holds(job.text)) await clearBox();
-      return { kind: 'unsure' };
+      if (!AS.has(said(panel), blocks[at]) || SAYS.failed.test(said(panel))) {
+        if (holds(blocks[at])) await clearBox();
+        return { kind: 'unsure' };
+      }
+      await ask({ type: 'ig:out', no: job.no, at });
+      at++;
+    } else if (!at) {
+      if (SAYS.cant.test(said(panel))) return { kind: 'closed', safe: true };
+      if (old()) return { kind: 'talked', safe: true };
+      if (blocks.length > 1 && SAYS.oneOnly.test(said(panel)) && (await ask({ type: 'ig:join', no: job.no }))) blocks = [AS.joined(blocks)];
     }
-    if (SAYS.cant.test(said(panel))) return { kind: 'closed', safe: true };
-    if (old()) return { kind: 'talked', safe: true };
 
-    const typed = await type(job.text, panel);
-    if (yours) return { kind: 'busy', safe: true };
-    if (!typed) return await clearBox(), { kind: 'part', safe: true };
-    const stop = trouble();
-    if (stop) return await clearBox(), { kind: 'stop', stop, safe: true };
-    if (!(await ask({ type: 'ig:sending', no: job.no }))) return await clearBox(), { kind: 'cancelled', safe: true };
-    const send = button(PAGE.send, panel);
-    if (yours) return { kind: 'busy', safe: true };
-    if (!send || !panel.isConnected || !panel.contains(box()) || !holds(job.text)) return { kind: 'part', safe: true };
-    send.click();
+    for (; at < blocks.length; at++) {
+      const now = blocks[at];
+      if (at && !(await until(() => yours || box(), NEXT_BOX))) return { kind: 'locked', safe: true };
+      const typed = !yours && (await type(now, panel));
+      if (yours) return { kind: 'busy', safe: true };
+      if (!typed) return await clearBox(), { kind: at && !box() ? 'locked' : 'part', safe: true };
+      const stop = trouble();
+      if (stop) return await clearBox(), { kind: 'stop', stop, safe: true };
+      if (!(await ask({ type: 'ig:sending', no: job.no, at }))) return await clearBox(), { kind: 'cancelled', safe: true };
+      const send = button(PAGE.send, panel);
+      if (yours) return { kind: 'busy', safe: true };
+      if (!send || !panel.isConnected || !panel.contains(box()) || !holds(now)) return { kind: 'part', safe: true };
+      send.click();
 
-    const bad = () => {
-      const now = `${said(panel)} ${dialogs()}`;
-      return SAYS.cant.test(now) ? { kind: 'closed', safe: true } : SAYS.failed.test(now) ? { kind: 'failed' } : trouble() ? { kind: 'stop', stop: trouble() } : null;
-    };
-    const went = await until(() => bad() || ((empty() || (!box() && panel.isConnected) || AS.has(said(panel), job.text)) && { kind: 'sent' }), 30000);
-    if (!went) return { kind: 'unsure' };
-    return went.kind === 'sent' ? (await until(bad, WATCH)) || went : went;
+      const bad = () => {
+        const seen = `${said(panel)} ${dialogs()}`;
+        if (trouble()) return { kind: 'stop', stop: trouble() };
+        if (SAYS.cant.test(seen)) return { kind: at ? 'locked' : 'closed', safe: true };
+        return SAYS.failed.test(seen) ? { kind: at ? 'locked' : 'failed', safe: true } : null;
+      };
+      const went = await until(() => bad() || ((empty() || (!box() && panel.isConnected) || AS.has(said(panel), now)) && { kind: 'sent' }), 30000);
+      if (!went) return { kind: 'unsure' };
+      const after = went.kind === 'sent' ? await until(bad, at < blocks.length - 1 ? BETWEEN : WATCH) : went;
+      if (after) return after;
+      await ask({ type: 'ig:out', no: job.no, at });
+      if (at < blocks.length - 1 && SAYS.locked.test(said(panel))) return { kind: 'locked', safe: true };
+    }
+    return { kind: 'sent' };
   }
 
   chrome.runtime.onMessage.addListener((msg, _, reply) => {

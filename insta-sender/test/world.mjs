@@ -1,5 +1,10 @@
 // Stand-ins for Instagram, Google, Bing and Meta's API, built the way those pages look from outside. Nothing here talks
 // to a real service, and every business in it is made up.
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+/** The account of the browser that asks, when two are open at once. Else it is world.me. */
+export const account = new AsyncLocalStorage();
+const who = () => account.getStore() ?? world.me;
 export const chats = {}; // by Instagram name: [{ mine, text }]
 export const world = {
   me: 'second.account', // who is logged in. '' when the page doesn't show it
@@ -12,6 +17,7 @@ export const world = {
   gone: new Set(),
   closed: new Set(), // they take no messages from strangers: said after Send
   posts: {}, // by name: [how many, days since the last]
+  allows: 'three', // messages to a stranger: 'three', 'after' (locks after the first) or 'before' (says so before it)
   opens: 'load', // how the chat opens from their page: 'load' (a new page), 'spa' (the same page) or 'popup'
   shows: '', // what goes wrong after Send: 'failed' (says so), 'lost' (empties the box and nothing), 'nothing' (sent, no sign of it), 'limit' (a warning)
   wrongChat: false, // Message opens a chat with somebody else
@@ -21,14 +27,16 @@ export const world = {
   bingWall: false,
   opened: [],
   typed: [],
+  sent: [], // { by, to, at }
   searches: [],
 };
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const menu = () => `${world.noMenu && world.me ? `<script type="application/json">{"config":"{\\"viewer\\":{\\"id\\":\\"1\\",\\"username\\":\\"${world.me}\\"}}"}</script>` : ''}<nav><a href="/">Home</a><a href="/direct/inbox/">Messages</a>${world.me && !world.noMenu ? `<a href="/${world.me}/"><img alt="${world.me}'s profile picture"><span>Profile</span></a>` : ''}</nav>`;
+const menu = () => `${world.noMenu && who() ? `<script type="application/json">{"config":"{\\"viewer\\":{\\"id\\":\\"1\\",\\"username\\":\\"${who()}\\"}}"}</script>` : ''}<nav><a href="/">Home</a><a href="/direct/inbox/">Messages</a>${who() && !world.noMenu ? `<a href="/${who()}/"><img alt="${who()}'s profile picture"><span>Profile</span></a>` : ''}</nav>`;
 const popup = () => (world.warning ? `<div role="dialog">${esc(world.warning)}<button>OK</button></div>` : '');
 const row = (m) => `<div role="row"><div dir="auto">${esc(m.text)}</div></div>`;
 const log = (h) => ((chats[h] || []).length ? `<div>Today 3:45 PM</div>${chats[h].map(row).join('')}` : '');
+const intro = (h) => (world.allows === 'before' && !chats[h] ? '<div>You can only send one message in this invite.</div>' : '');
 const long = (t) => new Date(t).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 /** The chat, as a function in the page, so it can be opened there or come with a page of its own. */
@@ -56,13 +64,14 @@ const CHAT = `<script>
       const r = await (await fetch('/mock/send', { method: 'POST', body: JSON.stringify({ h, text: box.innerText }) })).json();
       if (r.empty) fill('');
       if (r.html) where.querySelector('#log').innerHTML = r.html;
+      if (r.lock) box.remove();
       if (r.later) setTimeout(() => (where.querySelector('#log').innerHTML += r.later), 1200);
       if (r.dialog) setTimeout(() => document.body.insertAdjacentHTML('beforeend', r.dialog), 1200);
     });
   }
 </script>`;
 const NOTIFY = '<div role="dialog" id="ask">Turn on Notifications<button>Turn On</button><button onclick="this.parentNode.remove()">Not Now</button></div>';
-const chatPage = (h) => `${menu()}${popup()}${world.notifications ? NOTIFY : ''}<main><div id="chat"></div></main>${CHAT.replace('NO_PASTE', world.noPaste)}<script>setTimeout(() => openChat(${JSON.stringify(h)}, ${JSON.stringify(log(h))}, document.querySelector('#chat')), 500)</script>`;
+const chatPage = (h) => `${menu()}${popup()}${world.notifications ? NOTIFY : ''}<main><div id="chat"></div></main>${CHAT.replace('NO_PASTE', world.noPaste)}<script>setTimeout(() => openChat(${JSON.stringify(h)}, ${JSON.stringify(intro(h) + log(h))}, document.querySelector('#chat')), 500)</script>`;
 
 function instagram(url) {
   const path = url.pathname.split('/').filter(Boolean);
@@ -150,8 +159,9 @@ export async function handler(req, res) {
     if (world.shows === 'limit') return json({ empty: true, dialog: '<div role="dialog">Try Again Later. We limit how often you can do certain things on Instagram to protect our community.</div>' });
     if (world.shows === 'lost') return json({});
     (chats[h] ||= []).push({ mine: true, text });
+    world.sent.push({ by: who(), to: h, at: Date.now() });
     if (world.shows === 'nothing') return json({});
-    return json({ empty: true, html: `${log(h)}<div>You can send more messages after your invite is accepted.</div>` });
+    return json({ empty: true, html: log(h) + (world.allows === 'three' ? '' : '<div>You can send more messages after your invite is accepted.</div>'), lock: world.allows !== 'three' });
   }
   if (host === 'www.instagram.com') return html(instagram(url));
   res.writeHead(404);

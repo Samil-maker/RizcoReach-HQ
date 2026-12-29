@@ -5,15 +5,17 @@ Press **Start** once. By itself, on your Mac, it:
 1. **Finds** home improvement businesses in the UAE that are on Instagram (interior design, fit out, renovation, pools,
    gardens and so on), through Google.
 2. **Checks** that their page is active: at least 30 posts, and one in the last 30 days.
-3. **Messages** each one on Instagram, from one of the accounts you listed. Never from another account.
+3. **Messages** each one on Instagram with three separate messages, from one of the accounts you listed. Never from
+   another account.
 
 It is Auto Sender for Instagram: the same screens and searches, with its own list and settings. Replies are yours.
 
 ## Install, for each account (5 minutes)
 
-Every account gets its own Chrome profile, so they can run side by side.
+Every account gets its own Chrome profile, which is a Chrome window of its own. They all send at the same time: two
+accounts are twice as fast as one.
 
-1. Unzip `insta-sender-1.0.0.zip` somewhere it can stay. All profiles use the same folder.
+1. Unzip `insta-sender-1.1.0.zip` somewhere it can stay. All profiles use the same folder.
 2. In Chrome press your picture (top right) and **Add** a profile. In that profile log in to one of the accounts on
    instagram.com.
 3. Still in that profile open `chrome://extensions`, turn on **Developer mode**, press **Load unpacked** and choose the
@@ -34,6 +36,9 @@ name, then press the round arrow on Insta Sender in `chrome://extensions` in eve
   one with **Never message these**.
 - **Also using Auto Sender?** Press **Download list** there and paste it here under **Never message these**, now and then:
   the two don't know of each other.
+- **Your own list goes in one profile only.** Only the businesses it finds are shared out. A list you paste is messaged by
+  the account you paste it in.
+- **Keep the Instagram windows next to each other**, not on top of each other: Chrome slows down a window it can't show.
 - **50 businesses a day for each account**, 8 to 16 minutes apart: about 10 hours. 50 is the most it does.
 
 ## The risk
@@ -51,7 +56,11 @@ name, then press the round arrow on Insta Sender in `chrome://extensions` in eve
 - Pages that show they are in one of the trades (or a kind you added) and in the UAE. Property ads, restaurants, private
   people and names with the words in **Leave out names with** are left out.
 - Never anyone you already have a chat with, and never anyone twice, even if you removed them.
-- **One message each.** Instagram lets you send a stranger only one, text only, until they accept.
+- **Three messages each**, a few seconds apart: hello, the main one, and the question. Nothing after that.
+- **Instagram may allow only one** to a stranger until they accept. When a chat says so before the first message, all three
+  go in that one. When it turns out after the first, that business is left under **To look at** as **Only the first went**,
+  and from then on everybody gets all of it in one message. It tells you when that happens. **Settings > Send it as**
+  changes it back.
 - The first line says what is true about them. When their page says what they do, it says how you came across them:
   "Came across Blue Pools while looking at pool companies in Dubai".
 - With Meta's API connected (Settings, optional) pages that aren't active are left out before they are even added.
@@ -90,7 +99,8 @@ It never tries to get past any of these.
 | `lib/lists.js`, `content/search.js`, `dashboard/dashboard.css` | The same files as in `auto-sender/`. A test keeps them the same: change both |
 
 How a message is never sent twice: right before Send is pressed, it is saved as in doubt. Without a sign that it went, the
-chat is opened again: if the message is there it counts, if not the business is left under **To look at**. How it never
+chat is opened again: if the message is there it counts and the rest follows, if not the business is left under **To look
+at**. How it never
 reaches the wrong person: nothing is typed unless the open chat links to their page or shows their Instagram name.
 
 ```

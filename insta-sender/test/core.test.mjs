@@ -13,28 +13,38 @@ test('what is the same in Auto Sender stays the same', () => {
   for (const f of ['lib/lists.js', 'content/search.js', 'dashboard/dashboard.css']) assert.equal(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), fs.readFileSync(new URL(`../../auto-sender/${f}`, import.meta.url), 'utf8'), f);
 });
 
-test('the message is filled in, fits in one, keeps the house style and never invents', () => {
+test('the three messages are filled in, fit in one, keep the house style and never invent', () => {
   for (const offer of Object.keys(AS.OFFERS)) {
-    const m = AS.messageFor(person({ offer }), S(), noon());
-    assert.ok(!/[{}[\]]/.test(m), `${offer} has something left to fill in: ${m}`);
-    assert.ok(!/[;—–]| - /.test(m), `${offer} has a dash or a semicolon`);
-    assert.ok(!/\bfree\b|just following up|https?:/i.test(m), offer);
-    assert.ok(m.split(/\s+/).length <= 100 && m.length < 1000, `${offer} is long`);
-    assert.match(m, /^Hello, good afternoon\. It's Samil from RizcoReach\n\nCame across Glow Interiors and[\s\S]*Let me know .*no is fine/);
-    assert.equal(AS.messageProblem(AS.template(S(), offer)), '');
+    const all = AS.messagesFor(person({ offer }), S(), noon());
+    assert.equal(all.length, 3);
+    for (const m of all) {
+      assert.ok(!/[{}[\]]/.test(m), `${offer} has something left to fill in: ${m}`);
+      assert.ok(!/[;—–]| - /.test(m), `${offer} has a dash or a semicolon`);
+      assert.ok(!/\bfree\b|just following up|https?:/i.test(m), offer);
+    }
+    assert.equal(all[0], 'Hello, good afternoon');
+    assert.match(all[1], /^It's Samil from RizcoReach\n\nCame across Glow Interiors and/);
+    assert.match(all[2], /^Let me know .*no is fine/);
+    const one = AS.messagesFor(person({ offer }), S({ blocks: 'one' }), noon());
+    assert.deepEqual(one, [all.join('\n\n')], 'all of it, in the same words');
+    assert.ok(one[0].split(/\s+/).length <= 100 && one[0].length < 1000, `${offer} is long`);
+    for (const part of AS.PARTS) assert.equal(AS.messageProblem(AS.template(S(), offer, part)), '');
   }
-  const line = (p) => AS.messageFor(person(p), S(), noon()).split('\n\n')[1];
+  const line = (p) => AS.messagesFor(person(p), S(), noon())[1].split('\n\n')[1];
   assert.match(line({ offer: 'website', website: false }), /no website in your bio/);
   for (const website of [true, null]) assert.doesNotMatch(line({ offer: 'website', website }), /no website/);
   assert.match(line({ business: '' }), /^Came across your page and/);
-  assert.equal(AS.messageFor(person(), S({ messages: { ads: 'We help {business}[[ {first_name}]]' } }), noon()), 'We help Glow Interiors');
+  assert.equal(AS.messagesFor(person(), S({ messages: { ads: { main: 'We help {business}[[ {first_name}]]' } } }), noon())[1], 'We help Glow Interiors');
   assert.match(AS.messageProblem('Hi {nmae}'), /nmae/);
-  assert.match(AS.messageProblem('x'.repeat(900)), /1000/);
+  assert.match(AS.messageProblem('x'.repeat(500), 'y'.repeat(400)), /850/);
+  assert.equal(S({ blocks: 'many' }).blocks, 'three');
+  // What you wrote in 1.0, when it was one message
+  assert.deepEqual(S({ messages: { ads: 'Hi\n\nWe do ads\n\nFor {business}\n\nInterested?', website: 'Hi, want a site?' } }).messages, { ads: { hello: 'Hi', main: 'We do ads\n\nFor {business}', close: 'Interested?' }, website: { main: 'Hi, want a site?' } });
 });
 
 test('a message is told apart from the same one to somebody else', () => {
-  const a = AS.messageFor(person(), S(), noon());
-  const b = AS.messageFor(person({ business: 'Blue Pools', instagram: 'blue' }), S(), noon());
+  const a = AS.messagesFor(person(), S(), noon())[1];
+  const b = AS.messagesFor(person({ business: 'Blue Pools', instagram: 'blue' }), S(), noon())[1];
   assert.ok(AS.has(`Today 3:45 PM ${a.replace(/\s+/g, ' ')} Seen`, a));
   assert.ok(!AS.has(b, a));
   assert.ok(!AS.has('', a) && !AS.has('x', ''));
@@ -98,6 +108,7 @@ test('who is next, and when nothing may be sent', () => {
   assert.match(wait({ nextAt: noon() + 1 }), /Waiting/);
   assert.match(wait({ people: {} }), /Looking/);
   assert.equal(AS.next({ ...people, ...one('c', 9, { doubt: true }) }).id, 'c', 'a chat that has to be looked at again goes first');
+  assert.equal(AS.next({ ...people, ...one('e', 9, { out: 1 }) }).id, 'e', 'and so does who got only the hello');
   assert.deepEqual([S({ perDay: 500 }).perDay, S().perDay], [50, 50]);
 });
 
@@ -125,7 +136,7 @@ test('searching, and reading what comes back', () => {
   assert.deepEqual(got.map((g) => [g.business, g.instagram]), [['GLOW Interiors', 'glow.ae'], ['', 'opal_landscaping'], ['Fit Out Pro', 'dxbfitout'], ['Nine Pools', 'nine']]);
   const pool = AS.readResults([r('blue/', 'Blue Pools (@blue)', 'Dubai'), r('oak/', 'Oak Joinery (@oak)', 'Dubai')], s, { kind: 'swimming pool contractor', area: 'The Springs Dubai' });
   assert.deepEqual(pool.map((p) => p.looking), ['pool companies in The Springs', ''], 'only when their page says so too');
-  assert.match(AS.messageFor(person({ business: 'Blue Pools', looking: pool[0].looking }), s, noon()), /\n\nCame across Blue Pools while looking at pool companies in The Springs and had a quick question about Facebook and Instagram ads\n/);
+  assert.match(AS.messagesFor(person({ business: 'Blue Pools', looking: pool[0].looking }), s, noon())[1], /\n\nCame across Blue Pools while looking at pool companies in The Springs and had a quick question about Facebook and Instagram ads\n/);
   assert.equal(AS.looking({ kind: 'villa renovation', area: 'UAE' }, 'Renovation'), 'renovation companies in the UAE');
   assert.equal(AS.looking({ kind: 'villa renovation', area: 'Dubai' }, 'renovations'), 'renovation companies in Dubai');
   assert.equal(AS.withInstagram(got[0], { lastPostAt: noon() - 40 * DAY }, s, noon()), null);

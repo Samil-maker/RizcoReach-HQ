@@ -15,7 +15,8 @@
     gapMin: 8, // minutes between two businesses
     gapMax: 16,
     offer: 'ads', // ads, website, or auto (website when their Instagram shows no website, else ads)
-    messages: {}, // your own wording: { ads: '...' }
+    messages: {}, // your own wording: { ads: { main: '...' } }
+    blocks: 'three', // or 'one'. Three only reach a stranger when Instagram lets them: see AS.joined
     find: true,
     searchesPerDay: 500,
     kinds: LISTS.kinds,
@@ -49,34 +50,49 @@
       if (!s[k].length && k !== 'exclude') s[k] = AS.DEFAULTS[k]; // emptied: the built-in list again
     }
     s.accounts = [...new Set((Array.isArray(s.accounts) ? s.accounts : []).map((a) => AS.handle(a).toLowerCase()).filter(Boolean))].slice(0, 20);
-    s.messages = { ...(s.messages || {}) };
+    if (!['three', 'one'].includes(s.blocks)) s.blocks = AS.DEFAULTS.blocks;
+    s.messages = Object.fromEntries(Object.entries(s.messages || {}).map(([offer, m]) => [offer, typeof m === 'string' ? inThree(m) : { ...m }]));
     return s;
   };
 
   /* ------------------------------------------------------------ messages
-     One message each: Instagram lets a stranger send one, text only, until they accept. On the same principles as the
-     cold emails (CLAUDE.md): a true first line about them, the pain, the outcome with the risk taken away, one easy
-     next step. What they answer is yours: nothing is sent after it.
+     Three messages, one after the other: hello, the main one, and the question, the same as in Auto Sender. On the same
+     principles as the cold emails (CLAUDE.md): a true first line about them, the pain, the outcome with the risk taken
+     away, one easy next step. What they answer is yours: nothing is sent after these.
        {name}      filled in for each business
        [[ ... ]]   dropped when a {name} inside it is empty */
+  AS.PARTS = ['hello', 'main', 'close'];
+  AS.PART_LABELS = { hello: '1. Hello', main: '2. The message', close: '3. The question' };
+  const HELLO = 'Hello, good {daytime}';
   AS.OFFERS = {
     ads: {
       label: 'Meta ads',
       topic: 'Facebook and Instagram ads',
-      message:
-        "Hello, good {daytime}. It's Samil from RizcoReach\n\n{opener}\n\nMost agencies just pass on every lead that fills a form and a lot of them aren't serious. Just job seekers or suppliers wasting your time\n\nOur appointment setters personally call or WhatsApp each lead to check they're genuine. You only speak to people ready to book\n\nLet me know if you'd like a quick explanation of how it works. A quick no is fine too and I won't message again",
+      messages: {
+        hello: HELLO,
+        main: "It's Samil from RizcoReach\n\n{opener}\n\nMost agencies just pass on every lead that fills a form and a lot of them aren't serious. Just job seekers or suppliers wasting your time\n\nOur appointment setters personally call or WhatsApp each lead to check they're genuine. You only speak to people ready to book",
+        close: "Let me know if you'd like a quick explanation of how it works. A quick no is fine too and I won't message again",
+      },
     },
     website: {
       label: 'Website',
       topic: 'websites',
-      message:
-        "Hello, good {daytime}. It's Samil from RizcoReach\n\n{opener}\n\nMost people look a business up before they get in touch. What they find decides if they call you or someone else\n\nWe build websites that turn those visits into bookings. One fixed price, nothing upfront and you only pay once you're happy with it\n\nLet me know if you'd like to see a few we've built. A quick no is fine too and I won't message again",
+      messages: {
+        hello: HELLO,
+        main: "It's Samil from RizcoReach\n\n{opener}\n\nMost people look a business up before they get in touch. What they find decides if they call you or someone else\n\nWe build websites that turn those visits into bookings. One fixed price, nothing upfront and you only pay once you're happy with it",
+        close: "Let me know if you'd like to see a few we've built. A quick no is fine too and I won't message again",
+      },
     },
   };
+  /** Your own wording from version 1.0, which was one message, as three. */
+  const inThree = (text) => {
+    const parts = text.split(/\n\s*\n/).filter((x) => x.trim());
+    return parts.length > 2 ? { hello: parts[0], main: parts.slice(1, -1).join('\n\n'), close: parts.at(-1) } : text.trim() ? { main: text } : {};
+  };
 
-  AS.template = (settings, offer) => {
-    const own = (settings.messages || {})[offer];
-    return typeof own === 'string' && own.trim() ? own : AS.OFFERS[offer].message;
+  AS.template = (settings, offer, key) => {
+    const own = ((settings.messages || {})[offer] || {})[key];
+    return typeof own === 'string' && own.trim() ? own : AS.OFFERS[offer].messages[key];
   };
 
   /** What was searched for when they were found, as people say it: "pool companies in Dubai". Only when their own page
@@ -118,8 +134,10 @@
   };
 
   const FILLED = ['greeting', 'first_name', 'business', 'instagram', 'opener', 'topic', 'daytime', 'booking_link'];
-  /** The message for someone, as it goes out at this hour. */
-  AS.messageFor = (c, settings, now = Date.now()) => {
+  /** All of it in one: for a chat in which Instagram allows one message until they accept. */
+  AS.joined = (blocks) => blocks.join('\n\n');
+  /** The messages for someone, as they go out at this hour. */
+  AS.messagesFor = (c, settings, now = Date.now()) => {
     const hour = new Date(now).getHours();
     const values = {
       greeting: c.firstName || 'there',
@@ -131,15 +149,16 @@
       daytime: hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening',
       booking_link: BOOKING_LINK,
     };
-    return AS.render(AS.template(settings, c.offer), values);
+    const blocks = AS.PARTS.map((part) => AS.render(AS.template(settings, c.offer, part), values));
+    return settings.blocks === 'one' ? [AS.joined(blocks)] : blocks;
   };
 
   /** What is wrong with a message you wrote, or ''. */
-  AS.messageProblem = (text) => {
+  AS.messageProblem = (text, others = '') => {
     const unknown = [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !FILLED.includes(k));
     if (unknown.length) return `{${unknown[0]}} is not something the sender can fill in`;
     if (text && !AS.key(text)) return 'Write a few words too';
-    return String(text).length > 850 ? 'Too long. Instagram takes 1000 characters, with the first line about them' : '';
+    return String(text).length + others.length > 850 ? 'Too long. The three together have to fit in 850 characters' : '';
   };
 
   /** A text by its letters and digits only: the same whatever Instagram did to spaces and emoji. */
@@ -296,6 +315,7 @@
     done: 'Sent',
     check: 'Look at this one',
     talked: 'Already in your chats',
+    half: 'Only the first went',
     closed: "Can't be messaged",
     quiet: 'Not active',
     stopped: 'Never message',
@@ -322,9 +342,10 @@
       source: clip(p.source, 20) || 'list',
       status: 'queued',
       addedAt: now,
-      sent: [], // { at, text }
+      sent: [], // { at, text }: each message that went out
+      out: 0, // how many of them
       reply: '', // what you marked: 'replied' or 'booked'
-      doubt: false, // Send was pressed and Instagram hasn't shown the message: never pressed again
+      doubt: false, // Send was pressed for the next one and Instagram hasn't shown it: never pressed again
     };
   };
 
@@ -412,8 +433,8 @@
   };
   AS.openDay = (settings, t) => settings.days.includes(new Date(t).getDay());
 
-  /** Someone whose chat has to be opened again: they go before anyone new, without a wait. */
-  AS.unfinished = (p) => !!(p.doubt || p.link);
+  /** Someone who got part of it, or whose chat has to be opened again: they go before anyone new, without a wait. */
+  AS.unfinished = (p) => !!(p.out || p.doubt || p.link);
   AS.next = (people) =>
     Object.values(people)
       .filter((p) => p.status === 'queued')

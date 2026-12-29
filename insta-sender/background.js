@@ -1,8 +1,8 @@
 /* Insta Sender: the worker that runs it. Every half minute it looks at what is next: message the next business, or
    search for more. One Instagram chat at a time, in its own window, from an account on your list in Settings and never
-   from another one. Each business gets one message and nothing after that: what they answer is yours. A warning, a
-   check or a login page on Instagram stops the sending and tells you: it never tries to get past it, and it never
-   sends the same message twice. */
+   from another one. Each business gets three messages (one, where Instagram allows no more) and nothing after that:
+   what they answer is yours. A warning, a check or a login page on Instagram stops the sending and tells you: it never
+   tries to get past it, and it never sends the same message twice. */
 importScripts('lib/lists.js', 'lib/core.js');
 
 const IG = 'https://www.instagram.com/';
@@ -78,7 +78,7 @@ const NO_ACCOUNTS = 'First write the Instagram accounts you send from, in Settin
 const BLIND = 3 * 60000; // this long without seeing who is logged in, and it stops
 /** Found businesses that belong to another of your accounts, for when the list in Settings has changed. */
 function dropOthers(s) {
-  for (const p of Object.values(s.people)) if (p.source === 'found' && p.status === 'queued' && !p.doubt && AS.owner(p.id, s.settings.accounts) !== s.run.me) delete s.people[p.id];
+  for (const p of Object.values(s.people)) if (p.source === 'found' && p.status === 'queued' && !AS.unfinished(p) && AS.owner(p.id, s.settings.accounts) !== s.run.me) delete s.people[p.id];
 }
 const tick = () => locked(turn);
 let soon = 0;
@@ -151,10 +151,11 @@ async function turn() {
     return save(s, 'run');
   }
   if (!wait) {
-    if (!next.doubt) next.text = AS.messageFor(next, s.settings, t); // kept, so it can be found again in the chat
+    if (!AS.unfinished(next)) next.blocks = AS.messagesFor(next, s.settings, t); // kept, so what is left goes out as it was written
+    next.blocks ||= [next.text]; // version 1.0
     s.run.note = `Messaging ${next.business || '@' + next.instagram}`;
     const { minPosts, activeDays } = s.settings;
-    return startJob(s, tab, { id: next.id, handle: next.instagram, kind: 'send', sure: true, text: next.text, doubt: next.doubt, link: !!next.link, check: next.source === 'found' ? { minPosts, activeDays } : null });
+    return startJob(s, tab, { id: next.id, handle: next.instagram, kind: 'send', sure: true, blocks: next.blocks, at: next.out || 0, doubt: next.doubt, link: !!next.link, check: next.source === 'found' && !next.out ? { minPosts, activeDays } : null });
   }
   s.run.note = wait;
   await maybeSearch(s, tab);
@@ -176,10 +177,15 @@ async function jobDone(s, result) {
 
   switch (result.kind) {
     case 'sent':
-      Object.assign(p, { status: 'done', doubt: false, sent: [...p.sent, { at: now(), text: job.text }] });
-      remember(s, p);
-      s.run.sent = bump(s.run.sent);
+      Object.assign(p, { status: 'done', doubt: false });
       Object.assign(s.run, { doubts: 0, slow: 0, noWay: [], nextAt: now() + AS.gap(s.settings) });
+      break;
+    case 'locked':
+      await oneOnly(s, p.business || '@' + p.instagram);
+    // falls through
+    case 'half':
+      Object.assign(p, { status: 'half', error: 'The rest can only go once they accept the first. Then it is yours to send' });
+      Object.assign(s.run, { slow: 0, noWay: [], nextAt: now() + AS.gap(s.settings) });
       break;
     case 'talked':
     case 'quiet':
@@ -222,17 +228,27 @@ async function jobDone(s, result) {
       if (++s.run.slow >= 3) halt(s, "Instagram isn't opening. Check the internet and the Instagram window, then press Start");
       break;
   }
-  if (p.status !== 'queued') delete p.text;
+  if (p.status !== 'queued') delete p.blocks;
   await save(s, 'run', 'people', 'seen');
   badge(s);
   if (s.run.on) tickIn(1500);
 }
 
+/** Instagram took the first message and wants them to accept before the rest. From now on all of it goes in one, so
+    nobody else gets a hello and nothing more. */
+async function oneOnly(s, who) {
+  s.settings.blocks = 'one';
+  s.run.tip = `Instagram took only the first message to ${who}: they have to accept before you can send more. So from now on all three go in one message. To try three again, choose it in Settings under Send it as`;
+  notify('One message from now on', s.run.tip);
+  await save(s, 'settings');
+}
+
 async function testDone(s, job, result) {
   if (result.kind === 'part' && !job.link) return startJob(s, await igTab(s), { ...job, link: true });
-  if (result.kind === 'sent') s.run.tested = true;
+  if (['sent', 'locked'].includes(result.kind)) s.run.tested = true;
+  if (result.kind === 'locked') await oneOnly(s, '@' + job.handle);
   s.run.test =
-    { sent: 'Sent. It is under message requests on the other account', talked: 'You already have a chat with that account, so nothing was sent. Try one you never wrote to', closed: "That account can't be messaged", busy: "Leave the Instagram window alone while it's sending, then try again" }[result.kind] || result.stop || 'It could not be confirmed. Look at the Instagram window';
+    { sent: 'Sent. It is under message requests on the other account', locked: 'Only the first message went. From now on all three go in one', talked: 'You already have a chat with that account, so nothing was sent. Try one you never wrote to', closed: "That account can't be messaged", busy: "Leave the Instagram window alone while it's sending, then try again" }[result.kind] || result.stop || 'It could not be confirmed. Look at the Instagram window';
   return save(s, 'run');
 }
 
@@ -402,7 +418,7 @@ async function connectInstagram({ token, appId, appSecret }) {
 }
 /* ------------------------------------------------------------- messages */
 /** A chat that is opening and has had nothing sent yet. */
-const notStarted = (job) => !!job && job.phase === 'opening' && !job.doubt;
+const notStarted = (job) => !!job && job.phase === 'opening' && !job.at && !job.doubt;
 
 const handlers = {
   /* from the Instagram page */
@@ -412,18 +428,46 @@ const handlers = {
     return run.job && run.job.phase === 'opening' && sender.tab && sender.tab.id === run.tabId ? run.job : null;
   },
   /** Asked right before Send is pressed: from here on that message is never tried again without looking first. */
-  'ig:sending': ({ no }) =>
+  'ig:sending': ({ no, at }) =>
     locked(async () => {
       const s = await load();
       const job = s.run.job;
       if (!job || job.no !== no || job.phase === 'sending') return false;
-      job.phase = 'sending';
+      Object.assign(job, { phase: 'sending', at });
       const p = s.people[job.id];
       if (p) {
         p.doubt = true;
         remember(s, p);
       }
       await save(s, 'run', 'people', 'seen');
+      return true;
+    }),
+  /** Instagram shows message `at` in the chat, or took it out of the box. */
+  'ig:out': ({ no, at }) =>
+    locked(async () => {
+      const s = await load();
+      const job = s.run.job;
+      if (!job || job.no !== no) return false;
+      Object.assign(job, { phase: 'between', at: at + 1, startedAt: now(), doubt: false });
+      const p = s.people[job.id];
+      if (p) {
+        if (!p.out) s.run.sent = bump(s.run.sent);
+        Object.assign(p, { out: at + 1, doubt: false, sent: [...p.sent, { at: now(), text: job.blocks[at] }] });
+        remember(s, p);
+      }
+      await save(s, 'run', 'people', 'seen');
+      badge(s);
+      return true;
+    }),
+  /** Instagram says this chat takes one message until they accept: all of it goes in that one. */
+  'ig:join': ({ no }) =>
+    locked(async () => {
+      const s = await load();
+      const job = s.run.job;
+      if (!job || job.no !== no || job.at) return false;
+      job.blocks = [AS.joined(job.blocks)];
+      if (s.people[job.id]) s.people[job.id].blocks = job.blocks;
+      await save(s, 'run', 'people');
       return true;
     }),
   'ig:result': ({ no, result }) =>
@@ -460,7 +504,7 @@ const handlers = {
     await locked(async () => {
       const s = await load();
       Object.assign(s.run, { on: false, note: '', alert: '' });
-      if (notStarted(s.run.job)) s.run.job = null; // the page is told no when it asks
+      if (notStarted(s.run.job)) s.run.job = null; // the page is told no when it asks. Someone who got the hello gets the rest too
       await save(s, 'run');
       badge(s);
     });
@@ -479,9 +523,10 @@ const handlers = {
   'settings:save': async ({ patch }) => {
     await locked(async () => {
       const s = await load();
+      if (patch.blocks && patch.blocks !== s.settings.blocks) s.run.tip = '';
       s.settings = AS.settings({ ...s.settings, ...patch });
       if (s.settings.accounts.includes(s.run.me)) dropOthers(s);
-      await save(s, 'settings', 'people');
+      await save(s, 'settings', 'people', 'run');
     });
     tick();
     return true;
@@ -502,6 +547,13 @@ const handlers = {
       Object.assign(p, { status, error: '' });
       remember(s, p);
       await save(s, 'people', 'seen');
+      return true;
+    }),
+  'tip:ok': () =>
+    locked(async () => {
+      const s = await load();
+      s.run.tip = '';
+      await save(s, 'run');
       return true;
     }),
   /** What you say came of it. The same button again takes it back. */
@@ -555,7 +607,7 @@ const handlers = {
       if (s.run.job) return { error: 'Someone is being messaged right now. Try again in a minute' };
       s.run.test = 'Opening Instagram';
       const sample = { ...AS.person({ instagram: to, business: 'Glow Interiors', offer }, s.settings), instagram: to };
-      await startJob(s, await igTab(s), { id: 'test', handle: to, kind: 'test', text: AS.messageFor(sample, s.settings, now()) });
+      await startJob(s, await igTab(s), { id: 'test', handle: to, kind: 'test', blocks: AS.messagesFor(sample, s.settings, now()), at: 0 });
       return { ok: true };
     }),
   'instagram:connect': connectInstagram,
