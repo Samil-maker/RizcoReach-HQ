@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "RizcoReach Insta Sender",
+  "short_name": "Insta Sender",
+  "version": "1.1.0",
+  "description": "Finds home improvement businesses and messages them on Instagram by itself. By RizcoReach.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "RizcoReach Insta Sender",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "alarms",
+    "notifications",
+    "power"
+  ],
+  "host_permissions": [
+    "https://www.instagram.com/*",
+    "https://ig.me/*",
+    "https://www.google.com/*",
+    "https://www.bing.com/*",
+    "https://graph.facebook.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "lib/core.js",
+        "content/instagram.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.google.com/search*",
+        "https://www.google.com/sorry/*",
+        "https://www.bing.com/*"
+      ],
+      "js": [
+        "content/search.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
